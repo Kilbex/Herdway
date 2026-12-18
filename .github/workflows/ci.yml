@@ -3,11 +3,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      apple_silicon:
-        description: Run the fixture suite on Apple silicon
-        type: boolean
-        default: true
 permissions:
   contents: read
 jobs:
@@ -15,8 +10,8 @@ jobs:
     # Herdway expects sibling checkouts of Kilbex/MemoPier, Kilbex/MCPTare, and Kilbex/QuotaPier
     # beside Herdway/ (../MemoPier, ../MCPTare, ../QuotaPier). Builds use ad-hoc code signing
     # with no Config/Signing.local.xcconfig required.
-    # Use the Intel pool for automatic runs. Both hosts build a universal Release app.
-    runs-on: ${{ inputs.apple_silicon && 'macos-26' || 'macos-26-intel' }}
+    # Swift 6.3.3 in Xcode 26.6 can crash during optimized arm64 code generation.
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       PYTHONDONTWRITEBYTECODE: '1'

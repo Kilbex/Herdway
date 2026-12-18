@@ -31,7 +31,9 @@ Continue is available for supported sessions with an installed Claude Code, Code
 
 ## Build on your Mac
 
-Herdway targets **macOS 14.5 or later**. For a source build, use a Mac with Xcode 26 or later, Git and Python 3.11 or later available as `python3`. The Xcode project is checked in.
+Herdway runs on **macOS 14.5 or later**. To build from source, use **Xcode 27.1**, Git and Python 3.11 or later available as `python3`. The Xcode project is checked in.
+
+If the Swift compiler crashes while building the arm64 Release target in Xcode 26.6, switch to Xcode 27.1. Run `xcodebuild -version` to check which version your terminal uses.
 
 From a directory where you want to keep the source, clone all four repositories **side by side**. Xcode resolves the three libraries by relative path.
 

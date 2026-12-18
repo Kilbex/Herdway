@@ -1,6 +1,6 @@
 # Contributing to Herdway
 
-Herdway is a native macOS app written in Swift 6 (SwiftUI + AppKit) targeting macOS 14.5 or later. Building from source requires Xcode 26 or later and sibling checkouts of its three companion Swift packages (`MemoPier`, `MCPTare`, and `QuotaPier`) beside `Herdway`:
+Herdway is a native macOS app written in Swift 6 (SwiftUI + AppKit) targeting macOS 14.5 or later. We test source builds with Xcode 27.1. Check out the three companion Swift packages (`MemoPier`, `MCPTare` and `QuotaPier`) beside `Herdway`.
 
 ```text
 parent-dir/
