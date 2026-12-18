@@ -1,0 +1,15 @@
+/build/
+/output/
+/.claude/
+Herdway/.agents/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+dist/
+# Separate public distribution repository; its files are versioned by its own Git root.
+/github/Herdway/
+Config/Signing.local.xcconfig
+__pycache__/
+*.pyc
+*.pyo

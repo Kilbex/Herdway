@@ -1,0 +1,149 @@
+name: Herdway
+packages:
+  MemoPier:
+    path: ../MemoPier
+  MCPTare:
+    path: ../MCPTare
+  QuotaPier:
+    path: ../QuotaPier
+options:
+  bundleIdPrefix: com.github.Kilbex
+  deploymentTarget:
+    macOS: "14.5"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+  xcodeVersion: "26.0"
+# Where HERDWAY_CODE_SIGN_IDENTITY comes from on a Mac that has pinned one (`tools/signing.sh pin`). The file is
+# empty apart from an optional include of Signing.local.xcconfig, which git ignores.
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.5"
+    SWIFT_STRICT_CONCURRENCY: complete
+    CODE_SIGN_STYLE: Manual
+    # Ad-hoc by default, which is what an unsigned clone can build. An ad-hoc signature has no stable code
+    # identity, so macOS treats every rebuild as a different application and asks again for Desktop, Documents
+    # and Downloads — and because it keeps one answer per bundle id, answering any other build (a test run, a
+    # Debug launch) makes the installed copy ask again too. `tools/signing.sh pin` writes this Mac's certificate
+    # into Config/Signing.local.xcconfig so that every build, from Xcode or a script, carries the same identity
+    # and each folder is asked about once. Herdway cannot skip the question either way, only ask it deliberately.
+    CODE_SIGN_IDENTITY: "$(HERDWAY_CODE_SIGN_IDENTITY:default=-)"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: NO
+    GCC_TREAT_WARNINGS_AS_ERRORS: NO
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_DEBUG_DYLIB: NO
+    # The version a person sees in About and in a diagnostic report. The build number is 1 in Xcode and on the
+    # command line; `tools/make_dmg.sh` and `tools/install.sh` pass the commit count, so two downloads of the same
+    # version can be told apart, and HERDWAY_SOURCE_REVISION names the commit (with "-dirty" for a build of an
+    # uncommitted tree) so a report can be matched to the source it came from.
+    MARKETING_VERSION: "2.3.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # The bundle identifier, and the only place it is written: both targets take theirs from it, tools/signing.sh
+    # and tools/distribution_check.py read this line, and the app asks its own bundle at run time.
+    # The namespace uses letters, digits, hyphens and dots only. macOS files a copy's settings
+    # under its identifier, so the first launch copies settings from earlier domains if present
+    # (`EarlierSettings`, Preferences.swift), and tools/install.sh accepts those earlier identifiers too.
+    HERDWAY_BUNDLE_IDENTIFIER: com.github.Kilbex.herdway
+    HERDWAY_SOURCE_REVISION: ""
+    # Where Help ▸ Check for Updates… asks which build is the newest: the HTTPS address of the JSON feed that
+    # `tools/promote_release.py` creates after acceptance (dist/herdway-update.json). Empty by default, and a copy built
+    # without one makes no request at all — it shows its version, build and source and says new builds come from
+    # whoever sent it. Pass it on the xcodebuild command line, as make_dmg.sh and install.sh do from the
+    # environment variable of the same name: in an .xcconfig file `//` starts a comment, so an address written
+    # there is cut to `https:` (write `https:/$()/host/path` there if you must).
+    HERDWAY_UPDATE_FEED_URL: ""
+targets:
+  Herdway:
+    type: application
+    platform: macOS
+    dependencies:
+      - package: MemoPier
+        product: MemoPierKit
+      - package: MemoPier
+        product: MemoPierWire
+      - package: MCPTare
+        product: MCPTareKit
+      - package: QuotaPier
+        product: QuotaPierKit
+      - target: MemoPierHelper
+        embed: true
+        link: false
+        codeSign: true
+        copy:
+          destination: executables
+    sources:
+      - path: Herdway
+        excludes:
+          - "Info.plist"
+          - "Herdway.entitlements"
+          - ".agents"
+    entitlements:
+      path: Herdway/Herdway.entitlements
+      properties:
+        com.apple.security.app-sandbox: false
+        com.apple.security.cs.disable-library-validation: false
+    info:
+      path: Herdway/Info.plist
+      properties:
+        CFBundleDisplayName: Herdway
+        CFBundleName: Herdway
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        HerdwaySourceRevision: "$(HERDWAY_SOURCE_REVISION)"
+        HerdwayUpdateFeedURL: "$(HERDWAY_UPDATE_FEED_URL)"
+        LSApplicationCategoryType: public.app-category.developer-tools
+        LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
+        NSHumanReadableCopyright: "© 2026 Maya Bennett. Local-only; no telemetry."
+        NSDesktopFolderUsageDescription: "Herdway lists the coding-agent projects your agents have already opened on your Desktop and reads their skill, instruction and MCP files so it can inventory them. It writes nothing there unless you press a fix button."
+        NSDocumentsFolderUsageDescription: "Herdway lists the coding-agent projects your agents have already opened in your Documents folder and reads their skill, instruction and MCP files so it can inventory them. It writes nothing there unless you press a fix button."
+        NSDownloadsFolderUsageDescription: "Herdway lists the coding-agent projects your agents have already opened in your Downloads folder and reads their skill, instruction and MCP files so it can inventory them. It writes nothing there unless you press a fix button."
+        NSSupportsAutomaticTermination: false
+        NSSupportsSuddenTermination: false
+        CFBundleIconName: AppIcon
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HERDWAY_BUNDLE_IDENTIFIER)"
+        PRODUCT_NAME: Herdway
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SWIFT_EMIT_LOC_STRINGS: NO
+        OTHER_LDFLAGS: "-lsqlite3"
+    scheme:
+      testTargets:
+        - HerdwayTests
+      gatherCoverageData: false
+  MemoPierHelper:
+    type: tool
+    platform: macOS
+    productName: memopier
+    sources:
+      - path: ../MemoPier/Sources/MemoPierCLI/main.swift
+    dependencies:
+      - package: MemoPier
+        product: MemoPierKit
+      - package: MemoPier
+        product: MemoPierWire
+    settings:
+      base:
+        PRODUCT_NAME: memopier
+        SKIP_INSTALL: YES
+        ENABLE_HARDENED_RUNTIME: YES
+  HerdwayTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: HerdwayTests
+    dependencies:
+      - target: Herdway
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HERDWAY_BUNDLE_IDENTIFIER).tests"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Herdway.app/Contents/MacOS/Herdway"
+        BUNDLE_LOADER: "$(TEST_HOST)"

@@ -1,0 +1,80 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    # Herdway expects sibling checkouts of Kilbex/MemoPier, Kilbex/MCPTare, and Kilbex/QuotaPier
+    # beside Herdway/ (../MemoPier, ../MCPTare, ../QuotaPier). Builds use ad-hoc code signing
+    # with no Config/Signing.local.xcconfig required.
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout Herdway
+        uses: actions/checkout@v4
+        with:
+          path: Herdway
+          persist-credentials: false
+      - name: Checkout sibling MemoPier
+        uses: actions/checkout@v4
+        with:
+          repository: Kilbex/MemoPier
+          path: MemoPier
+          persist-credentials: false
+      - name: Checkout sibling MCPTare
+        uses: actions/checkout@v4
+        with:
+          repository: Kilbex/MCPTare
+          path: MCPTare
+          persist-credentials: false
+      - name: Checkout sibling QuotaPier
+        uses: actions/checkout@v4
+        with:
+          repository: Kilbex/QuotaPier
+          path: QuotaPier
+          persist-credentials: false
+      - name: Lint Xcode project and shell scripts
+        working-directory: Herdway
+        run: |
+          plutil -lint Herdway.xcodeproj/project.pbxproj
+          sh ../MemoPier/tools/check-herdway-drift.sh ../Herdway
+          for script in tools/*.sh; do
+            shebang="$(head -n 1 "$script")"
+            case "$shebang" in
+              *zsh*) zsh -n "$script" ;;
+              *) bash -n "$script" ;;
+            esac
+          done
+      - name: Run Python tooling test suites
+        working-directory: Herdway
+        run: |
+          python3 -B tools/test_memory_release.py
+          python3 -B tools/distribution_check.py
+          python3 -B tools/test_install.py
+          python3 -B tools/test_promote_release.py
+          python3 -B tools/test_clean_test_defaults.py
+          python3 -B tools/test_file_edit_coverage_probe.py
+      - name: Prepare MemoPier build metadata
+        run: python3 MemoPier/tools/prepare-build.py
+      - name: Build Release (ad-hoc signed)
+        working-directory: Herdway
+        run: |
+          xcodebuild -project Herdway.xcodeproj -scheme Herdway -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData-release" \
+            CODE_SIGN_IDENTITY=- \
+            build
+      - name: Run Debug fixture test suite (ad-hoc signed)
+        working-directory: Herdway
+        run: |
+          xcodebuild -project Herdway.xcodeproj -scheme Herdway -configuration Debug \
+            -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData-test" \
+            -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY=- \
+            test \
+            -skip-testing:HerdwayTests/SmokeTests \
+            -skip-testing:HerdwayTests/BenchTests

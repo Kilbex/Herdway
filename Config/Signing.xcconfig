@@ -1,0 +1,20 @@
+// The certificate that signs every build of Herdway on this Mac: Debug, Release, the test host, and the copy
+// `tools/install.sh` puts in /Applications.
+//
+// Empty by default, so a clone with no certificate builds ad-hoc as it always has. `tools/signing.sh pin` writes
+// one line into Signing.local.xcconfig beside this file (ignored by git):
+//
+//     HERDWAY_CODE_SIGN_IDENTITY = Apple Development: …
+//
+// It has to be every build and not only the installed one. macOS keeps a single Desktop/Documents/Downloads
+// answer per bundle id, stored against the designated requirement of whichever build it was last given to. An
+// ad-hoc build's requirement is its own hash, so answering one — a test run, a Debug launch, a build in a
+// scratch folder — replaces the answer the installed copy was relying on, and that copy is asked again the next
+// time it opens. The privacy log for 2026-09-18 23:13 to 09-19 03:15 has 24 answers on this Mac: eight rounds
+// of three dialogs, each round for a different ad-hoc build of the same app, the /Applications copy twice. With
+// one certificate behind every build, all of them satisfy the same stored requirement, so each folder is asked
+// about once.
+//
+// A value on the xcodebuild command line still wins over this file; `tools/make_dmg.sh` relies on that to sign a
+// public download with Developer ID or nothing, never with this Mac's development certificate.
+#include? "Signing.local.xcconfig"

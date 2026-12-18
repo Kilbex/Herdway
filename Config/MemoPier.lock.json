@@ -1,0 +1,22 @@
+{
+  "commit": "ce86b997f72369144cd2c85e7446afb5babbee97",
+  "format": 1,
+  "repository": "MemoPier",
+  "resources": {
+    "RuleResources/repeat-labels.json": "13485af5c1e485638c388d12f244a707c6ae83cfb42a6103096bce6ad4488a35",
+    "RuleResources/secret-rules.json": "d226ab151114faf501d6c21ca0c4193923df2c30832326f5082151d91bbdbb2c",
+    "SelfTestResources/hook_observer.py": "e00ae680684055c402b8888ebfb9c25476cfa507f62b75e6f7cdd70e4a0f27a9",
+    "SelfTestResources/isolation.py": "ddc76a8f168e0563e8cd875e5076469bdc5addfc0e86b83e92c7586dbece0146",
+    "SelfTestResources/selftest.py": "73824eeb909f1fb1ce20468375d91ffda7a1a9a416aefe9bec64598c87bff04d",
+    "SelfTestResources/terminal.py": "ffd21930a414928338ee95134fb217d0173acfc76e983fe12bf873a4a15dab4b",
+    "SelfTestResources/transport.py": "b9402c1a41d325ea198e0a90aeb41166a1e483be94794d662c6ad1a097b1a45e",
+    "ThirdPartyNotices/claude-mem/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "ThirdPartyNotices/claude-mem/NOTICE": "35003c303ee484c77872fd45eb5d590ce679d1ae7ac5bb672d33069cca66685b",
+    "ThirdPartyNotices/engram/LICENSE": "09608597ddda4e5f9033ac407a0d401986d96376c47f6d46789ca38db672dc15",
+    "ThirdPartyNotices/gitleaks/LICENSE": "e3884b252b3bfc045e55be43a34d1e80da070bc6f804ac95bf4660e97d62ebc6",
+    "TokenizerResources/cl100k_base.bpe": "9f3b479e79fdaf0ea9ce11142e234358011b2baef8d3d123db83a83f4aa02425",
+    "TokenizerResources/o200k_base.bpe": "fcdcd493ee804c289d5983f421c6dac1675f6a2e5b5c92a4ed5ebf813507eea9",
+    "TokenizerResources/tiktoken-LICENSE.txt": "418cb499b436128d653d79941333a5437b7be2ea9213dcc2f04d15d5d2c51d86"
+  },
+  "sourceHash": "9aa455645beaa49400ad5393933b942b5b04ab064a29f970c722dc4efb09f7d4"
+}

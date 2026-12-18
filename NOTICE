@@ -1,0 +1,21 @@
+Herdway
+Copyright (c) 2026 Maya Bennett <iarmy0102@gmail.com>
+
+Herdway is licensed under the MIT License. See LICENSE for the full text.
+
+Herdway links and embeds its companion Kilbex Swift packages, each licensed under
+the MIT License:
+- MemoPier (Copyright (c) 2026 Maya Bennett <iarmy0102@gmail.com>)
+- MCPTare (Copyright (c) 2026 Maya Bennett <iarmy0102@gmail.com>)
+- QuotaPier (Copyright (c) 2026 Maya Bennett <iarmy0102@gmail.com>)
+
+Through MemoPier, distributions also include software and third-party material from:
+- claude-mem, Copyright 2026 Alex Newman, Apache License 2.0
+- engram, MIT License
+- Gitleaks, MIT License
+- tiktoken, MIT License
+
+Upstream copyright notices and license texts for those components are located in
+MemoPier's Sources/ThirdPartyNotices/ and Sources/TokenizerResources/tiktoken-LICENSE.txt,
+and are carried inside MemoPier_MemoPierKit.bundle/Contents/Resources/ in built
+application bundles.
