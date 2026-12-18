@@ -1,5 +1,5 @@
 {
-  "commit": "8edce94b55a1664b7f32c49158ea56ee9eb17b01",
+  "commit": "882d49efb38335c2945380866b93b6056f208391",
   "format": 1,
   "repository": "MemoPier",
   "resources": {
@@ -18,5 +18,5 @@
     "TokenizerResources/o200k_base.bpe": "fcdcd493ee804c289d5983f421c6dac1675f6a2e5b5c92a4ed5ebf813507eea9",
     "TokenizerResources/tiktoken-LICENSE.txt": "418cb499b436128d653d79941333a5437b7be2ea9213dcc2f04d15d5d2c51d86"
   },
-  "sourceHash": "eb6c48ba49cda301cc5f4a469eb16707bb36a9b8b6c543ee225651c7e5460049"
+  "sourceHash": "b447067f9c135dddb8bc43f53ab1f62ee1ab1fd6e55c9d149076862f01a6be98"
 }
