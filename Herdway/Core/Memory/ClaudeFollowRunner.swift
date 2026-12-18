@@ -23,6 +23,21 @@ actor ClaudeFollowRunner {
         if trigger == .noteChange, let lastSync, let newest, newest <= lastSync { return false }
         return true
     }
+    private static func newestNote(in folders: [String]) -> TimeInterval? {
+        var newest: TimeInterval?
+        for folder in folders {
+            let url = URL(fileURLWithPath: folder)
+            guard let files = try? FileManager.default.contentsOfDirectory(
+                at: url, includingPropertiesForKeys: [.contentModificationDateKey]
+            ) else { continue }
+            for file in files where file.pathExtension == "md" && file.lastPathComponent != "MEMORY.md" {
+                guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey]),
+                      let time = values.contentModificationDate?.timeIntervalSince1970 else { continue }
+                newest = max(newest ?? time, time)
+            }
+        }
+        return newest
+    }
     func run(client: any ClaudeFollowClient = ProjectMemoryClient(), trigger: Trigger, now: Date = Date(), onChange: (@Sendable () async -> Void)? = nil) async {
         if let onChange { observer = onChange }
         if running {
@@ -37,11 +52,7 @@ actor ClaudeFollowRunner {
         let projects = (try? await client.followingProjects()) ?? []
         for project in projects.sorted(by: { $0.id < $1.id }) {
             guard !Task.isCancelled, project.enabled else { continue }
-            let newest = project.claudeFollow?.folders.flatMap { folder in
-                (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-            }.filter { $0.pathExtension == "md" && $0.lastPathComponent != "MEMORY.md" }.compactMap {
-                (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970
-            }.max()
+            let newest = Self.newestNote(in: project.claudeFollow?.folders ?? [])
             guard Self.isDue(now: now, lastAttempt: lastAttempt[project.id], lastSync: project.claudeFollow?.lastSync, newest: newest, trigger: trigger) else {
                 if let attempt = lastAttempt[project.id], let newest, newest > (project.claudeFollow?.lastSync ?? 0) {
                     let delay = max(0.1, 60 - now.timeIntervalSince(attempt))

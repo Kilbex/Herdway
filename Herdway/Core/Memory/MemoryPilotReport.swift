@@ -180,21 +180,31 @@ extension ProjectMemoryClient {
             value["disagreements"] = disagreement
             values.append(.object(value))
         }
+        func pickupMarks(_ sessions: [SessionRecord]) -> MemoryJSON {
+            let reexplained = sessions.filter { labels.pickupMarks[$0.id] == "reexplained" }.count
+            let clean = sessions.filter { labels.pickupMarks[$0.id] == "clean" }.count
+            return .object(["reexplained": .number(Double(reexplained)), "clean": .number(Double(clean))])
+        }
+        let hosts = MemoryHostActivity.build(records, labels: labels, since: since, pickupSources: pickupSources)
+        let byHost = hosts.filter { $0.surface.ordinary }.map { row -> MemoryJSON in
+            var value = MemoryPilotReport.activity(row).object!
+            value["marks"] = pickupMarks(picked.filter { $0.hostSurface == row.surface })
+            return .object(value)
+        }
+        let byAgent = Dictionary(grouping: picked, by: { $0.agent.rawValue }).mapValues { MemoryJSON.number(Double($0.count)) }
+        let groups = Dictionary(grouping: picked, by: { scopes[$0.projectPath]?.groupPath ?? $0.projectPath })
+        let byProject = groups.sorted { $0.key < $1.key }.map { path, rows -> MemoryJSON in
+            .object(["id": .string(DoctorEngine.stableID(path)), "name": .string(URL(fileURLWithPath: path).lastPathComponent),
+                     "count": .number(Double(rows.count))])
+        }
+        let pickups: MemoryJSON = .object([
+            "total": .number(Double(picked.count)), "by_host": .array(byHost), "by_agent": .object(byAgent),
+            "by_project": .array(byProject), "marks": pickupMarks(picked),
+            "opening_prompt": MemoryPickups.openingCounts(records, scopes: scopes, labels: labels, since: since)
+        ])
         var report: [String: MemoryJSON] = ["format": .number(1), "generated_at": .number(now.timeIntervalSince1970), "since": .number(since.timeIntervalSince1970), "days": .number(Double(days)),
             "reach": .object(["total": .number(Double(reach.total)), "reached": .number(Double(reach.reached)), "tools_seen": .number(Double(reach.toolsSeen))]),
-            "pickups": .object(["total": .number(Double(picked.count)),
-                "by_host": .array(MemoryHostActivity.build(records, labels: labels, since: since, pickupSources: pickupSources).filter { $0.surface.ordinary }.map { row in
-                    var value = MemoryPilotReport.activity(row).object!
-                    let ids = picked.filter { $0.hostSurface == row.surface }.map(\.id)
-                    value["marks"] = .object(["reexplained": .number(Double(ids.filter { labels.pickupMarks[$0] == "reexplained" }.count)), "clean": .number(Double(ids.filter { labels.pickupMarks[$0] == "clean" }.count))])
-                    return .object(value)
-                }),
-                "by_agent": .object(Dictionary(grouping: picked, by: { $0.agent.rawValue }).mapValues { .number(Double($0.count)) }),
-                "by_project": .array(Dictionary(grouping: picked, by: { scopes[$0.projectPath]?.groupPath ?? $0.projectPath }).sorted { $0.key < $1.key }.map { path, rows in
-                    .object(["id": .string(DoctorEngine.stableID(path)), "name": .string(URL(fileURLWithPath: path).lastPathComponent), "count": .number(Double(rows.count))])
-                }),
-                "marks": .object(["reexplained": .number(Double(picked.filter { labels.pickupMarks[$0.id] == "reexplained" }.count)), "clean": .number(Double(picked.filter { labels.pickupMarks[$0.id] == "clean" }.count))]),
-                "opening_prompt": MemoryPickups.openingCounts(records, scopes: scopes, labels: labels, since: since)]),
+            "pickups": pickups,
             "projects": .array(values), "thresholds": .array([]),
             "continuity": MemoryPickups.continuityCounts(records, scopes: scopes, labels: labels, since: since),
             "work_notes": (try? globalWorkNotesStatus()) ?? .null,

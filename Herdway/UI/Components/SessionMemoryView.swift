@@ -84,46 +84,51 @@ struct SessionMemoryView: View {
                 selectedReference = nil
                 error = nil
             }
-            .task(id: currentScope + "|" + referenceRequest.uuidString + "|" + (activeReference ?? "")) {
-                let scope = currentScope
-                guard let ref = activeReference else { return }
-                do {
-                    let item = try await client.memory(path: memoryPath ?? session.projectPath, reference: ref)
-                    guard !Task.isCancelled, selectedReference?.scope == scope, selectedReference?.ref == ref else { return }
-                    error = nil; detail = ScopedDetail(scope: scope, item: item)
-                } catch { if !Task.isCancelled, selectedReference?.scope == scope { self.error = error.localizedDescription } }
-            }
-            .task(id: inspectionID) {
-                let key = inspectionID, scope = currentScope
-                // New calls/results in the same session need fresh queries and cross-checks. Preserve the
-                // owner's unfinished annotations and open editor while those background facts change.
-                if loadedScope != scope {
-                    loadedScope = scope
-                    detail = nil; selectedReference = nil; corrected = [:]; correctedFor = nil; queries = [:]; notes = [:]
-                }
-                error = nil
-                await mutationTask?.value
-                guard !Task.isCancelled else { return }
-                do {
-                    let stored = try await MemoryLabelsStore.shared.load()
-                    guard !Task.isCancelled else { return }
-                    labels = stored
-                    for call in session.memoryCalls ?? [] where notes[call.id] == nil {
-                        notes[call.id] = stored.labels[MemoryLabels.key(session, call)]?.note ?? ""
-                    }
-                } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-                guard !Task.isCancelled else { return }
-                let worker = Task.detached(priority: .utility) { MemoryActivityReader.queries(for: session) }
-                let value = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
-                if !Task.isCancelled { queries = value }
-                guard !Task.isCancelled else { return }
-                do {
-                    let check = try await client.crossCheck(path: memoryPath ?? session.projectPath, sessions: [session],
-                                                            since: session.startedAt ?? .distantPast, queriesBySession: [session.id: value])
-                    if !Task.isCancelled { corrected = check.corrected; correctedFor = key }
-                } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-            }
+            .task(id: referenceTaskID) { await openReference() }
+            .task(id: inspectionID) { await inspectSession() }
         }
+    }
+    private var referenceTaskID: String {
+        currentScope + "|" + referenceRequest.uuidString + "|" + (activeReference ?? "")
+    }
+    private func openReference() async {
+        let scope = currentScope
+        guard let ref = activeReference else { return }
+        do {
+            let item = try await client.memory(path: memoryPath ?? session.projectPath, reference: ref)
+            guard !Task.isCancelled, selectedReference?.scope == scope, selectedReference?.ref == ref else { return }
+            error = nil; detail = ScopedDetail(scope: scope, item: item)
+        } catch { if !Task.isCancelled, selectedReference?.scope == scope { self.error = error.localizedDescription } }
+    }
+    private func inspectSession() async {
+        let key = inspectionID, scope = currentScope
+        // New calls/results in the same session need fresh queries and cross-checks. Preserve the
+        // owner's unfinished annotations and open editor while those background facts change.
+        if loadedScope != scope {
+            loadedScope = scope
+            detail = nil; selectedReference = nil; corrected = [:]; correctedFor = nil; queries = [:]; notes = [:]
+        }
+        error = nil
+        await mutationTask?.value
+        guard !Task.isCancelled else { return }
+        do {
+            let stored = try await MemoryLabelsStore.shared.load()
+            guard !Task.isCancelled else { return }
+            labels = stored
+            for call in session.memoryCalls ?? [] where notes[call.id] == nil {
+                notes[call.id] = stored.labels[MemoryLabels.key(session, call)]?.note ?? ""
+            }
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        guard !Task.isCancelled else { return }
+        let worker = Task.detached(priority: .utility) { MemoryActivityReader.queries(for: session) }
+        let value = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        if !Task.isCancelled { queries = value }
+        guard !Task.isCancelled else { return }
+        do {
+            let check = try await client.crossCheck(path: memoryPath ?? session.projectPath, sessions: [session],
+                                                    since: session.startedAt ?? .distantPast, queriesBySession: [session.id: value])
+            if !Task.isCancelled { corrected = check.corrected; correctedFor = key }
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
     @ViewBuilder private func callRow(_ call: MemoryCall) -> some View {
         VStack(alignment: .leading, spacing: 5) {
