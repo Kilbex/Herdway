@@ -12,7 +12,13 @@ jobs:
     # with no Config/Signing.local.xcconfig required.
     # Swift 6.3.3 in Xcode 26.6 can crash during optimized arm64 code generation.
     runs-on: xcode-27
-    timeout-minutes: 45
+    # The universal build and the fixture suite use separate DerivedData directories.
+    # Give each a fresh runner and collect both results even if one fails.
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Release, Debug]
+    timeout-minutes: 60
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -40,6 +46,7 @@ jobs:
           path: QuotaPier
           persist-credentials: false
       - name: Lint Xcode project and shell scripts
+        if: matrix.configuration == 'Release'
         working-directory: Herdway
         run: |
           plutil -lint Herdway.xcodeproj/project.pbxproj
@@ -52,6 +59,7 @@ jobs:
             esac
           done
       - name: Run Python tooling test suites
+        if: matrix.configuration == 'Release'
         working-directory: Herdway
         run: |
           python3 -B tools/test_memory_release.py
@@ -63,6 +71,7 @@ jobs:
       - name: Prepare MemoPier build metadata
         run: python3 MemoPier/tools/prepare-build.py
       - name: Build Release (ad-hoc signed)
+        if: matrix.configuration == 'Release'
         working-directory: Herdway
         run: |
           xcodebuild -project Herdway.xcodeproj -scheme Herdway -configuration Release \
@@ -70,6 +79,7 @@ jobs:
             CODE_SIGN_IDENTITY=- \
             build
       - name: Run Debug fixture test suite (ad-hoc signed)
+        if: matrix.configuration == 'Debug'
         working-directory: Herdway
         run: |
           xcodebuild -project Herdway.xcodeproj -scheme Herdway -configuration Debug \
