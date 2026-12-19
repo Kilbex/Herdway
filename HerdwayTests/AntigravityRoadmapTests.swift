@@ -2,8 +2,6 @@ import Foundation
 import SQLite3
 import SwiftUI
 import AppKit
-import CoreML
-import Vision
 import Testing
 @testable import Herdway
 
@@ -393,40 +391,60 @@ struct AntigravityRoadmapTests {
     }
 
     @MainActor @Test func privacyDashboardRendersInBothAppearances() throws {
-        let model = designModel()
-        model.privacyMode = true
+        func fixture(_ name: String, cost: Double) -> AppModel {
+            let model = designModel()
+            model.privacyMode = true
+            let path = "/Users/example/\(name)"
+            model.inventory.projects = [FinderFixtures.project(path)]
+            var row = FinderFixtures.session(name, project: path, transcript: path + "/session.jsonl")
+            row.firstPrompt = "Review \(name)"
+            row.costEstimate = cost
+            model.sessions.sessions = [row]
+            model.comparableTotals.cost = cost
+            return model
+        }
+
+        func render(_ model: AppModel, compact: Bool, scheme: ColorScheme) throws -> Data {
+            let size = CGSize(width: compact ? 392 : 1040, height: compact ? 340 : 680)
+            let view = PrivacyDashboard(compact: compact).environmentObject(model).environment(\.colorScheme, scheme)
+                .frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor))
+            let host = NSHostingView(rootView: view)
+            let frame = NSRect(origin: .zero, size: size)
+            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+            window.contentView = host
+            host.frame = frame
+            window.displayIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: frame))
+            host.cacheDisplay(in: frame, to: rep)
+            #expect(rep.pixelsWide >= Int(size.width) && rep.pixelsHigh >= Int(size.height))
+            let labels = AXTree.words(in: host).joined(separator: " ")
+            #expect(labels.contains("Privacy Mode") && labels.contains("Working") && labels.contains("Ready"))
+            #expect(!labels.contains("$") && !labels.contains("/Users/"))
+            for project in model.inventory.projects {
+                #expect(!labels.contains(project.path) && !labels.contains(project.name))
+            }
+            return try #require(rep.representation(using: .png, properties: [:]))
+        }
+
+        // Different private values must produce the same image, even for text hidden from VoiceOver.
+        // A visible quota change must produce a different image so a blank capture cannot pass.
+        let original = fixture("AtlasPrivate", cost: 16_255)
+        let changed = fixture("OrionConfidential", cost: 37)
+        let withoutQuota = fixture("AtlasPrivate", cost: 16_255)
+        withoutQuota.quota.windows = []
         let folder = ProcessInfo.processInfo.environment["HERDWAY_PROJECT_MEMORY_REVIEW_DIR"].map { URL(fileURLWithPath: $0) }
         for (name, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
             for compact in [true, false] {
-                let size = CGSize(width: compact ? 392 : 1040, height: compact ? 340 : 680)
-                let view = PrivacyDashboard(compact: compact).environmentObject(model).environment(\.colorScheme, scheme)
-                    .frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor))
-                let host = NSHostingView(rootView: view)
-                let frame = NSRect(origin: .zero, size: size)
-                let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-                window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
-                window.contentView = host
-                host.frame = frame
-                window.displayIfNeeded()
-                host.layoutSubtreeIfNeeded()
-                let rep = try #require(host.bitmapImageRepForCachingDisplay(in: frame))
-                host.cacheDisplay(in: frame, to: rep)
-                let words = VNRecognizeTextRequest()
-                words.recognitionLevel = .accurate
-                words.usesLanguageCorrection = false
-                // The virtual macOS runner has no Neural Engine. Keep the same
-                // pixel-level privacy checks on the CPU in both appearances.
-                for case .cpu(let cpu) in try words.supportedComputeStageDevices[.main] ?? [] {
-                    words.setComputeDevice(.cpu(cpu), for: .main)
-                }
-                let pixels = try #require(rep.cgImage)
-                try VNImageRequestHandler(cgImage: pixels, options: [:]).perform([words])
-                let visible = (words.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-                #expect(visible.contains("Privacy Mode") && visible.contains("Working") && visible.contains("Ready"))
-                #expect(!visible.contains("$") && !visible.contains("/Users/"))
-                for project in model.inventory.projects where !project.path.isEmpty { #expect(!visible.contains(project.path)) }
-                #expect(rep.pixelsWide >= Int(size.width) && rep.pixelsHigh >= Int(size.height))
-                if let folder, let png = rep.representation(using: .png, properties: [:]) {
+                let png = try render(original, compact: compact, scheme: scheme)
+                let other = try render(changed, compact: compact, scheme: scheme)
+                let empty = try render(withoutQuota, compact: compact, scheme: scheme)
+                #expect(png == other, "Private values changed the rendered dashboard")
+                #expect(png != empty, "The quota rows should be visible")
+                if let folder {
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     try png.write(to: folder.appending(path: "privacy-\(compact ? "menu" : "main")-\(name).png"))
                 }
