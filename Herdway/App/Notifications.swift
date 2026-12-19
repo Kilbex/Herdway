@@ -18,10 +18,10 @@ enum NoticeAuthorization: String, Sendable {
     /// The sentence under the Settings toggle.
     var settingsLine: String {
         switch self {
-        case .notAsked: "macOS has not been asked yet. It asks the first time a notice is due, and you can say no."
-        case .allowed: "Allowed in macOS. Low-limit warnings use readings from the last 30 minutes; reset reminders use the reset time your agent recorded."
-        case .denied: "Turned off in macOS. Allow Herdway under System Settings ▸ Notifications to receive them."
-        case .unknown: "macOS did not say whether notifications are allowed."
+        case .notAsked: HerdwayL10n.string("macOS has not been asked yet. It asks the first time a notice is due, and you can say no.")
+        case .allowed: HerdwayL10n.string("Allowed in macOS. Low-limit warnings use readings from the last 30 minutes; reset reminders use the reset time your agent recorded.")
+        case .denied: HerdwayL10n.string("Turned off in macOS. Allow Herdway under System Settings ▸ Notifications to receive them.")
+        case .unknown: HerdwayL10n.string("macOS did not say whether notifications are allowed.")
         }
     }
 }

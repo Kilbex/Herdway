@@ -27,8 +27,8 @@ enum ProtectedFolder: String, CaseIterable, Codable, Sendable, Identifiable {
     case desktop, documents, downloads
 
     var id: String { rawValue }
-    var displayName: String { rawValue.capitalized }
-    var url: URL { FS.home.appending(path: displayName) }
+    var displayName: String { HerdwayL10n.string(rawValue.capitalized) }
+    var url: URL { FS.home.appending(path: rawValue.capitalized) }
 
     /// System Settings ▸ Privacy & Security ▸ Files & Folders. macOS keeps a refusal as firmly as a grant and does
     /// not show the dialog again, and once every build carries one identity that refusal outlives rebuilds too,
@@ -56,12 +56,12 @@ enum FolderAccessState: Codable, Sendable, Hashable {
     }
     var label: String {
         switch self {
-        case .notProbed: "not checked"
-        case .waiting(let since): "waiting \(Format.duration(Date().timeIntervalSince(since)))"
-        case .granted(let s): "granted in \(Format.duration(s))"
-        case .denied(let e): "denied · \(e)"
-        case .absent: "no such folder"
-        case .notNeeded: "not asked for — nothing Herdway reads is in it"
+        case .notProbed: HerdwayL10n.string("not checked")
+        case .waiting(let since): HerdwayL10n.format("waiting %@", Format.duration(Date().timeIntervalSince(since)))
+        case .granted(let s): HerdwayL10n.format("granted in %@", Format.duration(s))
+        case .denied(let e): HerdwayL10n.format("denied · %@", e)
+        case .absent: HerdwayL10n.string("no such folder")
+        case .notNeeded: HerdwayL10n.string("not asked for — nothing Herdway reads is in it")
         }
     }
 }
@@ -100,7 +100,10 @@ final class FolderAccessProbe: @unchecked Sendable {
         guard !waiting.isEmpty else { return nil }
         // "Desktop, Documents and Downloads": all three are outstanding on a first launch, and joining each pair
         // with "and" read "Desktop and Documents and Downloads".
-        return "Waiting for macOS to grant access to your \(Format.list(waiting)) folder\(waiting.count == 1 ? "" : "s")"
+        if waiting.count == 1 {
+            return HerdwayL10n.format("Waiting for macOS to grant access to your %@ folder", waiting[0])
+        }
+        return HerdwayL10n.format("Waiting for macOS to grant access to your %@ folders", Format.list(waiting))
     }
 
     /// Why a read of `path` should not be attempted right now, or nil.
@@ -111,7 +114,7 @@ final class FolderAccessProbe: @unchecked Sendable {
     func reasonToSkip(path: String) -> String? {
         guard let folder = Self.folder(containing: path) else { return nil }
         guard state(of: folder).isWaiting else { return nil }
-        return "waiting for macOS to grant access to your \(folder.displayName) folder"
+        return HerdwayL10n.format("waiting for macOS to grant access to your %@ folder", folder.displayName)
     }
 
     static func folder(containing path: String) -> ProtectedFolder? {

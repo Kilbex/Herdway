@@ -62,6 +62,7 @@ struct HerdwayApp: App {
         Window("Herdway", id: HerdwayWindow.main) {
             Group { if model.privacyMode { PrivacyDashboard() } else { ContentView() } }
                 .environmentObject(model)
+                .environment(\.locale, model.activeLocale)
                 .defaultAppStorage(Preferences.store)
                 .herdwaySettingsAccess(model)
                 .preferredColorScheme(Snapshotter.colorScheme)
@@ -81,18 +82,23 @@ struct HerdwayApp: App {
         .commands { HerdwayCommands(model: model) }
 
         Settings {
-            Group { if model.privacyMode { PrivacyDashboard() } else { SettingsView() } }.environmentObject(model)
+            Group { if model.privacyMode { PrivacyDashboard() } else { SettingsView() } }
+                .environmentObject(model)
+                .environment(\.locale, model.activeLocale)
         }
 
         // Help ▸ Herdway Help. A window of its own rather than a sheet, so it can sit beside the screen it explains.
         Window("Herdway Help", id: HerdwayWindow.help) {
             HelpView(signature: model.codeSignature)
+                .environment(\.locale, model.activeLocale)
         }
         .defaultSize(width: 860, height: 620)
 
         // Help ▸ Diagnostic Report, also reachable from Settings ▸ Diagnostics.
         Window("Diagnostic Report", id: HerdwayWindow.diagnosticReport) {
-            Group { if model.privacyMode { PrivacyDashboard() } else { DiagnosticReportView() } }.environmentObject(model)
+            Group { if model.privacyMode { PrivacyDashboard() } else { DiagnosticReportView() } }
+                .environmentObject(model)
+                .environment(\.locale, model.activeLocale)
         }
         .defaultSize(width: 760, height: 640)
 
@@ -100,27 +106,35 @@ struct HerdwayApp: App {
         // the main window closed, which a sheet cannot. Never restored at launch — nothing about the check happens
         // unless it was asked for, and a window that came back by itself would look as if it had been.
         Window("Check for Updates", id: HerdwayWindow.updates) {
-            UpdateCheckView().environmentObject(UpdateChecker.shared)
+            UpdateCheckView()
+                .environmentObject(UpdateChecker.shared)
+                .environment(\.locale, model.activeLocale)
         }
         .defaultSize(width: 560, height: 540)
 
         // Help ▸ What's New, and the sidebar pulse card the first time a new build is opened (T84). A window
         // of its own for the reason the report has one: it must open with the main window closed.
         Window("What's New", id: HerdwayWindow.whatsNew) {
-            WhatsNewView().environmentObject(model)
+            WhatsNewView()
+                .environmentObject(model)
+                .environment(\.locale, model.activeLocale)
         }
         .defaultSize(width: 560, height: 640)
 
-        Window("Report a Problem", id: HerdwayWindow.reportProblem) { ReportProblemView() }
+        Window("Report a Problem", id: HerdwayWindow.reportProblem) {
+            ReportProblemView()
+                .environment(\.locale, model.activeLocale)
+        }
             .windowResizability(.contentSize)
 
         MenuBarExtra {
             Group { if model.privacyMode { PrivacyDashboard(compact: true) } else { MenuBarContentView() } }
                 .environmentObject(model)
+                .environment(\.locale, model.activeLocale)
                 .onAppear { model.setMenuPopoverVisible(true) }
                 .onDisappear { model.setMenuPopoverVisible(false) }
         } label: {
-            if model.privacyMode { Label("Herdway · Privacy Mode", systemImage: "eye.slash") } else { MenuBarQuotaLabel().environmentObject(model) }
+            if model.privacyMode { Label("Herdway · Privacy Mode", systemImage: "eye.slash") } else { MenuBarQuotaLabel().environmentObject(model).environment(\.locale, model.activeLocale) }
         }
         .menuBarExtraStyle(.window)
     }

@@ -42,6 +42,8 @@ final class Preferences: ObservableObject {
         var weeklyUpdateChecks: Bool? = nil
         var updateOfferLaunchSeen = false
         var lastAutomaticUpdateCheck: Date? = nil
+        /// User-selected display language ("system" or a BCP-47 tag from `HerdwayLanguage`).
+        var appLanguage = AppLanguageSelection.system.rawValue
 
         init() {}
 
@@ -85,6 +87,7 @@ final class Preferences: ObservableObject {
             weeklyUpdateChecks = read(.weeklyUpdateChecks)
             updateOfferLaunchSeen = read(.updateOfferLaunchSeen) ?? updateOfferLaunchSeen
             lastAutomaticUpdateCheck = read(.lastAutomaticUpdateCheck)
+            appLanguage = AppLanguageSelection.parse(read(.appLanguage)).rawValue
         }
     }
 
@@ -160,6 +163,10 @@ final class Preferences: ObservableObject {
     var menuBarStyle: MenuBarStyle {
         get { MenuBarStyle(rawValue: stored.menuBarStyle) ?? .compact }
         set { stored.menuBarStyle = newValue.rawValue }
+    }
+    var appLanguageSelection: AppLanguageSelection {
+        get { AppLanguageSelection.parse(stored.appLanguage) }
+        set { stored.appLanguage = newValue.rawValue }
     }
 }
 

@@ -61,17 +61,17 @@ enum ScanPhase: String, CaseIterable, Sendable, Identifiable, Codable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .permissions: "Folder access"
-        case .inventory: "Agent folders"
-        case .sessions: "Sessions"
-        case .disk: "Disk"
-        case .usage: "Usage"
-        case .git: "Changed files in git"
-        case .forecast: "Context forecast"
-        case .quota: "Quota"
-        case .settings: "Switches and latency"
-        case .runtime: "Running processes"
-        case .doctor: "Doctor"
+        case .permissions: HerdwayL10n.string("Folder access")
+        case .inventory: HerdwayL10n.string("Agent folders")
+        case .sessions: HerdwayL10n.string("Sessions")
+        case .disk: HerdwayL10n.string("Disk")
+        case .usage: HerdwayL10n.string("Usage")
+        case .git: HerdwayL10n.string("Changed files in git")
+        case .forecast: HerdwayL10n.string("Context forecast")
+        case .quota: HerdwayL10n.string("Quota")
+        case .settings: HerdwayL10n.string("Switches and latency")
+        case .runtime: HerdwayL10n.string("Running processes")
+        case .doctor: HerdwayL10n.string("Doctor")
         }
     }
 }
@@ -99,7 +99,7 @@ final class AppModel: ObservableObject {
             if let first = runtime.liveSessions.orderedByState.waitingForYou.first(where: { $0.hostApp != nil }) { _ = jump(to: first) }
         }
         preferences.globalLiveShortcut = enabled && registered
-        shortcutIssue = registered ? nil : "macOS could not register this shortcut. Check for another app using it."
+        shortcutIssue = registered ? nil : HerdwayL10n.string("macOS could not register this shortcut. Check for another app using it.")
     }
     @Published var privacyMode = false
     private var statusPublishedAt = Date.distantPast
@@ -716,10 +716,29 @@ final class AppModel: ObservableObject {
         if !HerdwayApp.isHostingTests, !Snapshotter.isScripted {
             startWriter(ProjectManager())
         }
+        // Apply persisted language preference across Herdway and its sibling packages.
+        HerdwayLocalization.apply(selection: preferences.appLanguageSelection, persistAppleLanguages: false)
         // EnvironmentObject does not observe nested objects. Forward preferences so every scene stays current.
         preferencesChanges = preferences.objectWillChange.sink { [weak self] in
             self?.objectWillChange.send()
         }
+    }
+
+    /// Concrete display language currently active in Herdway.
+    var activeLanguage: HerdwayLanguage {
+        preferences.appLanguageSelection.concreteLanguage ?? HerdwayLocalization.current
+    }
+
+    /// Locale injected into every SwiftUI scene for live language switching.
+    var activeLocale: Locale { activeLanguage.locale }
+
+    /// Applies a new in-app language choice across Herdway and all three sibling packages,
+    /// then refreshes cached display labels such as the menu-bar quota string.
+    func applyLanguageSelection(_ selection: AppLanguageSelection) {
+        preferences.appLanguageSelection = selection
+        HerdwayLocalization.apply(selection: selection)
+        refreshMenuQuota()
+        objectWillChange.send()
     }
 
     deinit {

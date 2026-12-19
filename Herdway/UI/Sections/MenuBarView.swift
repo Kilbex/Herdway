@@ -143,7 +143,7 @@ struct MenuBarDashboard: View {
                 linkRow(symbol: needYou > 0 ? "exclamationmark.triangle" : SidebarSection.doctor.symbol,
                         tint: needYou > 0 ? HerdwayTheme.signal : .secondary,
                         title: SidebarSection.doctor.title,
-                        value: needYou > 0 ? FindingBucket.needsYou.phrase(needYou) : doctorScanning ? "Checking…" : "Nothing needs you",
+                        value: needYou > 0 ? FindingBucket.needsYou.phrase(needYou) : doctorScanning ? HerdwayL10n.string("Checking…") : HerdwayL10n.string("Nothing needs you"),
                         detail: nil, valueTint: needYou > 0 ? HerdwayTheme.signal : .secondary)
             }
             .buttonStyle(MenuBarCardButtonStyle(tint: HerdwayTheme.accentText, radius: Metrics.controlRadius, showsSurface: false))
@@ -152,9 +152,9 @@ struct MenuBarDashboard: View {
                 model.openSessions(on: now)
                 openSection(.sessions)
             } label: {
-                linkRow(symbol: "chart.bar", tint: .secondary, title: "Sessions started today",
-                        value: model.state(.sessions, hasValue: !today.isEmpty) == .scanning ? "—" : "\(Format.tokens(today.reduce(0) { $0 + $1.tokens })) tokens",
-                        detail: costs ? "API-rate estimate \(DailyTokensChart.Point.costText(of: today))" : nil,
+                linkRow(symbol: "chart.bar", tint: .secondary, title: HerdwayL10n.string("Sessions started today"),
+                        value: model.state(.sessions, hasValue: !today.isEmpty) == .scanning ? "—" : HerdwayL10n.format("%@ tokens", Format.tokens(today.reduce(0) { $0 + $1.tokens })),
+                        detail: costs ? HerdwayL10n.format("API-rate estimate %@", DailyTokensChart.Point.costText(of: today)) : nil,
                         valueTint: .primary)
             }
             .buttonStyle(MenuBarCardButtonStyle(tint: HerdwayTheme.accentText, radius: Metrics.controlRadius, showsSurface: false))

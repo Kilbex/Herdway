@@ -6,17 +6,17 @@ enum FindingDisposition: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .changes: "Changes available"
-        case .review: "Review needed"
-        case .information: "For awareness"
+        case .changes: HerdwayL10n.string("Changes available")
+        case .review: HerdwayL10n.string("Review needed")
+        case .information: HerdwayL10n.string("For awareness")
         }
     }
 
     var detail: String {
         switch self {
-        case .changes: "Herdway offers a local change. Review its effect before applying."
-        case .review: "Inspect the evidence and choose what to change or measure next."
-        case .information: "These observations explain a limit; they are not automatic repairs."
+        case .changes: HerdwayL10n.string("Herdway offers a local change. Review its effect before applying.")
+        case .review: HerdwayL10n.string("Inspect the evidence and choose what to change or measure next.")
+        case .information: HerdwayL10n.string("These observations explain a limit; they are not automatic repairs.")
         }
     }
 
@@ -37,10 +37,10 @@ enum FindingLimitation: String, Codable, Sendable {
 
     var explanation: String {
         switch self {
-        case .vendorFormat: "Herdway reads files the agent writes in a format the agent may change with a release. A newer build is a reason to check a surprising number, not proof that it is wrong."
-        case .vendorQuota: "Herdway can show the cached limit and related usage. It cannot raise the allowance or refresh the provider’s counter."
-        case .deletedHistory: "Retention can be changed for future sessions. Herdway cannot reconstruct transcripts that are already deleted."
-        case .contextJudgment: "Repeated reads are evidence of activity, not proof of waste. Herdway cannot decide which context your work needs."
+        case .vendorFormat: HerdwayL10n.string("Herdway reads files the agent writes in a format the agent may change with a release. A newer build is a reason to check a surprising number, not proof that it is wrong.")
+        case .vendorQuota: HerdwayL10n.string("Herdway can show the cached limit and related usage. It cannot raise the allowance or refresh the provider’s counter.")
+        case .deletedHistory: HerdwayL10n.string("Retention can be changed for future sessions. Herdway cannot reconstruct transcripts that are already deleted.")
+        case .contextJudgment: HerdwayL10n.string("Repeated reads are evidence of activity, not proof of waste. Herdway cannot decide which context your work needs.")
         case .agentHonoursRules: PromptRuleCopy.info
         }
     }

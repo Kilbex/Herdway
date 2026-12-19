@@ -58,7 +58,7 @@ struct WorkspaceTab: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
-                Text(title).fontWeight(selected ? .semibold : .medium)
+                Text(HerdwayL10n.string(title)).fontWeight(selected ? .semibold : .medium)
                 if let count {
                     Text(count.formatted())
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -144,7 +144,7 @@ struct StatusPill: View {
     private var resolvedTint: Color { tint == .accentColor ? HerdwayTheme.accentText : tint }
 
     var body: some View {
-        Label(title, systemImage: symbol)
+        Label(HerdwayL10n.string(title), systemImage: symbol)
             .font(.caption.weight(.medium))
             .foregroundStyle(resolvedTint)
             .padding(.horizontal, 9).padding(.vertical, 4.5)
@@ -462,12 +462,13 @@ struct EmptyHint: View {
                     .padding(.bottom, 4)
                     .accessibilityHidden(true)
             }
-            Text(title).font(.system(size: 17, weight: .semibold)).tracking(-0.2).multilineTextAlignment(.center)
-            Text(detail).font(.callout).foregroundStyle(.secondary)
+            let localizedDetail = HerdwayL10n.string(detail)
+            Text(HerdwayL10n.string(title)).font(.system(size: 17, weight: .semibold)).tracking(-0.2).multilineTextAlignment(.center)
+            Text(localizedDetail).font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).frame(maxWidth: 380)
-                .help(detail)
+                .help(localizedDetail)
             if let actionTitle, let action {
-                Button(actionTitle, action: action).buttonStyle(.borderedProminent).controlSize(.large)
+                Button(HerdwayL10n.string(actionTitle), action: action).buttonStyle(.borderedProminent).controlSize(.large)
                     .padding(.top, 4)
             }
         }

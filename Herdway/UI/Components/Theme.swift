@@ -142,9 +142,9 @@ struct SectionHeading<Accessory: View>: View {
                     .foregroundStyle(resolvedTint)
                     .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 4 }
             }
-            Text(title).font(.herdwaySectionTitle).tracking(-0.15)
+            Text(HerdwayL10n.string(title)).font(.herdwaySectionTitle).tracking(-0.15)
             if let subtitle {
-                Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(HerdwayL10n.string(subtitle)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
             accessory()

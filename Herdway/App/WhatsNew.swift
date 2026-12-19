@@ -31,17 +31,19 @@ enum WhatsNew {
     static let edition = 8
 
     /// 2.3.0: carrying work between agents, skills every agent can use, and attention that is worth it.
-    static let items: [WhatsNewItem] = [
-        WhatsNewItem(id: "continue-other-agent", symbol: "arrow.triangle.branch", title: "Continue in another agent",
-                     text: "A finished session offers Continue in Claude Code, Codex or Antigravity, whichever you have installed. Herdway writes that session's work note, lets you edit a short prompt that points to it, and opens the next agent in the same folder in Terminal.",
-                     destination: NavDestination(section: .sessions), action: "Open Sessions"),
-        WhatsNewItem(id: "shared-skills", symbol: "square.stack.3d.up", title: "Skills every agent can use",
-                     text: "Codex and Antigravity read a project's .agents/skills; Claude Code does not. When a project has skills Claude Code cannot see, the Doctor offers to link them into .claude/skills. Herdway also knows that Claude Code 2.1.277 and later reads AGENTS.md when no CLAUDE.md applies.",
-                     destination: NavDestination(section: .doctor), action: "Open Doctor"),
-        WhatsNewItem(id: "needs-you", symbol: "bell.badge", title: "Needs you means you",
-                     text: "The badge counts what is yours to act on. A skill's security card quotes the file and line it is about, and a skill that quotes an attack phrase to warn against it is listed without a badge. Skills inside a vendor's plugin get no repair card.",
-                     destination: NavDestination(section: .overview), action: "Open Overview"),
-    ]
+    static var items: [WhatsNewItem] {
+        [
+            WhatsNewItem(id: "continue-other-agent", symbol: "arrow.triangle.branch", title: HerdwayL10n.string("Continue in another agent"),
+                         text: HerdwayL10n.string("A finished session offers Continue in Claude Code, Codex or Antigravity, whichever you have installed. Herdway writes that session's work note, lets you edit a short prompt that points to it, and opens the next agent in the same folder in Terminal."),
+                         destination: NavDestination(section: .sessions), action: HerdwayL10n.string("Open Sessions")),
+            WhatsNewItem(id: "shared-skills", symbol: "square.stack.3d.up", title: HerdwayL10n.string("Skills every agent can use"),
+                         text: HerdwayL10n.string("Codex and Antigravity read a project's .agents/skills; Claude Code does not. When a project has skills Claude Code cannot see, the Doctor offers to link them into .claude/skills. Herdway also knows that Claude Code 2.1.277 and later reads AGENTS.md when no CLAUDE.md applies."),
+                         destination: NavDestination(section: .doctor), action: HerdwayL10n.string("Open Doctor")),
+            WhatsNewItem(id: "needs-you", symbol: "bell.badge", title: HerdwayL10n.string("Needs you means you"),
+                         text: HerdwayL10n.string("The badge counts what is yours to act on. A skill's security card quotes the file and line it is about, and a skill that quotes an attack phrase to warn against it is listed without a badge. Skills inside a vendor's plugin get no repair card."),
+                         destination: NavDestination(section: .overview), action: HerdwayL10n.string("Open Overview")),
+        ]
+    }
 
     /// Whether this copy has something new to say. A first launch has not: the welcome is the introduction, and
     /// someone meeting Herdway for the first time has no earlier build to compare this one with.
@@ -50,8 +52,8 @@ enum WhatsNew {
     }
 
     /// Sidebar pulse card line while the list is unread, and the button under it.
-    static let companionLine = "This build is new. Come and see what changed."
-    static let companionAction = "See what's new"
+    static var companionLine: String { HerdwayL10n.string("This build is new. Come and see what changed.") }
+    static var companionAction: String { HerdwayL10n.string("See what's new") }
 }
 
 /// Help ▸ What's New: the list, each item with a way to go and see it.

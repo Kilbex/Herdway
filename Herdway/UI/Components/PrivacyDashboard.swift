@@ -17,7 +17,7 @@ struct PrivacyDashboard: View {
                     .buttonStyle(.bordered).controlSize(.small)
             }
             if !compact {
-                Picker("Section", selection: $section) { ForEach(sections, id: \.self) { Text($0) } }
+                Picker("Section", selection: $section) { ForEach(sections, id: \.self) { Text(HerdwayL10n.string($0)).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden()
             }
             ScrollView {

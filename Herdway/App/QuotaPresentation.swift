@@ -1,4 +1,5 @@
 import Foundation
+import QuotaPierKit
 
 /// A quota reading at one instant. Both surfaces use the same rules; rescanning a file does not make
 /// the vendor's cached percentage newer, and a passed reset time never implies 100% available.
@@ -16,7 +17,7 @@ struct QuotaReading: Identifiable {
     }
     var verdictKey: String { "\(id)|\(hasReset)|\(isFresh)" }
     var remainingCaption: String {
-        remaining == nil ? "Awaiting update" : isFresh ? "remaining capacity" : "left at last reading"
+        remaining == nil ? HerdwayL10n.string("Awaiting update") : isFresh ? HerdwayL10n.string("remaining capacity") : HerdwayL10n.string("left at last reading")
     }
     var remaining: Double? {
         guard !hasReset, window.usedPercent.isFinite, window.usedPercent >= 0 else { return nil }
@@ -28,51 +29,53 @@ struct QuotaReading: Identifiable {
         return "\(Int(remaining.rounded(.down)))%"
     }
     var remainingLabel: String {
-        remaining == nil ? "Awaiting update" : "\(percentLabel) left" + (isFresh ? "" : " at last reading")
+        guard remaining != nil else { return HerdwayL10n.string("Awaiting update") }
+        return isFresh ? HerdwayL10n.format("%@ left", percentLabel) : HerdwayL10n.format("%@ left at last reading", percentLabel)
     }
     var resetLabel: String {
-        if window.hasInvalidResetTimestamp == true { return "Reset time unavailable" }
-        guard let reset = window.resetsAt else { return "Reset time not recorded" }
+        if window.hasInvalidResetTimestamp == true { return HerdwayL10n.string("Reset time unavailable") }
+        guard let reset = window.resetsAt else { return HerdwayL10n.string("Reset time not recorded") }
         let seconds = reset.timeIntervalSince(now)
-        guard let duration = Self.duration(abs(seconds)) else { return "Reset time unavailable" }
-        guard seconds > 0 else { return "Reset passed · awaiting update" }
-        return "Resets in \(duration)"
+        guard let duration = Self.duration(abs(seconds)) else { return HerdwayL10n.string("Reset time unavailable") }
+        guard seconds > 0 else { return HerdwayL10n.string("Reset passed · awaiting update") }
+        return HerdwayL10n.format("Resets in %@", duration)
     }
     var cacheLabel: String {
-        guard let fetched = window.fetchedAt else { return "Cache time not recorded" }
+        guard let fetched = window.fetchedAt else { return HerdwayL10n.string("Cache time not recorded") }
         let age = now.timeIntervalSince(fetched)
-        guard let duration = Self.duration(abs(age)) else { return "Cache time unavailable" }
-        if age < -60 { return "Cache time is in the future" }
-        return age < 60 ? "Cached just now" : "Cached \(duration) ago"
+        guard let duration = Self.duration(abs(age)) else { return HerdwayL10n.string("Cache time unavailable") }
+        if age < -60 { return HerdwayL10n.string("Cache time is in the future") }
+        return age < 60 ? HerdwayL10n.string("Cached just now") : HerdwayL10n.format("Cached %@ ago", duration)
     }
     var alert: String? {
         guard remaining != nil else { return nil }
-        let prefix = isFresh ? "" : "Last reported: "
-        if window.spendControlReached == true { return prefix + "Spend control reached" }
-        if window.usedPercent >= 100 { return prefix + "Limit reached" }
-        if window.severity >= .high { return prefix + "Limit needs attention" }
-        if window.severity == .medium { return prefix + "Running low" }
-        return nil
+        let status: String
+        if window.spendControlReached == true { status = HerdwayL10n.string("Spend control reached") }
+        else if window.usedPercent >= 100 { status = HerdwayL10n.string("Limit reached") }
+        else if window.severity >= .high { status = HerdwayL10n.string("Limit needs attention") }
+        else if window.severity == .medium { status = HerdwayL10n.string("Running low") }
+        else { return nil }
+        return isFresh ? status : HerdwayL10n.format("Last reported: %@", status)
     }
     /// Keep limit families separate: a Spark window is not the account's general weekly window.
     var scopeDetail: String? {
-        if let scope = window.scopeLabel { return "\(scope) only" }
+        if let scope = window.scopeLabel { return HerdwayL10n.format("%@ only", scope) }
         return window.limitName
     }
     var menuLabel: String {
         // Two different states, and only one of them is "expired": a reset that has passed is measured, an
         // unreadable percentage is not. Saying "expired" for the second asserts a reset nobody observed.
-        if hasReset { return "\(window.agent.compactLabel) expired" }
-        if remaining == nil { return "\(window.agent.compactLabel) no reading" }
-        if !isFresh { return "\(window.agent.compactLabel) \(percentLabel) cached" }
-        if window.spendControlReached == true { return "\(window.agent.compactLabel) paused" }
+        if hasReset { return HerdwayL10n.format("%@ expired", window.agent.compactLabel) }
+        if remaining == nil { return HerdwayL10n.format("%@ no reading", window.agent.compactLabel) }
+        if !isFresh { return HerdwayL10n.format("%@ %@ cached", window.agent.compactLabel, percentLabel) }
+        if window.spendControlReached == true { return HerdwayL10n.format("%@ paused", window.agent.compactLabel) }
         if window.severity >= .high { return "\(window.agent.compactLabel) \(percentLabel) !" }
-        return "\(window.agent.compactLabel) \(percentLabel) left"
+        return HerdwayL10n.format("%@ %@ left", window.agent.compactLabel, percentLabel)
     }
     var help: String {
         "\(window.agent.displayName) · \(window.label)\n"
             + (scopeDetail.map { "\($0)\n" } ?? "")
-            + "\(remainingLabel) · \(resetLabel)\n\(cacheLabel)\nSource: \(window.source)"
+            + "\(remainingLabel) · \(resetLabel)\n\(cacheLabel)\n" + HerdwayL10n.format("Source: %@", window.source)
             + (alert.map { "\n\($0)" } ?? "")
     }
 
@@ -85,17 +88,20 @@ struct QuotaReading: Identifiable {
     /// The window's own name with the vendor's inner separator collapsed, so the title's " · " means one
     /// thing. "7-day · Fable" becomes "7-day Fable".
     var menuWindowLabel: String {
-        window.label.replacingOccurrences(of: " · ", with: " ")
+        QuotaPierLocalization.localizeWindowLabel(
+            window.label.replacingOccurrences(of: " · ", with: " "),
+            language: HerdwayLocalization.current.quotaPierLanguage
+        )
     }
 
     /// The reset clause, or nil. Only a reset still in the future becomes a clause: "reset passed", "not
     /// recorded" and "unavailable" are states the percentage half of the title already reports, and
     /// repeating them there would be the same fact twice.
     var menuResetClause: String? {
-        guard !hasReset, window.resetsAt != nil else { return nil }
-        let label = resetLabel
-        guard label.hasPrefix("Resets in ") else { return nil }
-        return "resets in " + label.dropFirst("Resets in ".count)
+        guard !hasReset, window.hasInvalidResetTimestamp != true, let reset = window.resetsAt else { return nil }
+        let seconds = reset.timeIntervalSince(now)
+        guard seconds > 0, let duration = Self.duration(abs(seconds)) else { return nil }
+        return HerdwayL10n.format("resets in %@", duration)
     }
 
     /// The clock the reading was cached at, while a time of day is unambiguous; older than that it says how
@@ -103,22 +109,21 @@ struct QuotaReading: Identifiable {
     var menuCacheClause: String? {
         guard let fetched = window.fetchedAt else { return nil }
         let age = now.timeIntervalSince(fetched)
-        guard age.isFinite else { return nil }
-        if age >= 0, age < 11 * 3600 { return "cached \(Format.clock(fetched))" }
-        let label = cacheLabel
-        return label.hasPrefix("Cached ") ? "cached " + label.dropFirst("Cached ".count) : nil
+        guard age.isFinite, age >= -60 else { return nil }
+        if age >= 0, age < 11 * 3600 { return HerdwayL10n.format("cached %@", Format.clock(fetched)) }
+        guard let duration = Self.duration(abs(age)) else { return nil }
+        return age < 60 ? HerdwayL10n.string("cached just now") : HerdwayL10n.format("cached %@ ago", duration)
     }
 
     /// The lead window's full title: which window, what is left, when it resets, when it was read.
     /// An expired or unreadable window says so in words and prints no percentage at all.
     func menuTitle(nameLimit: Int = 18) -> String {
-        var head = "\(window.agent.shortName) \(Self.truncate(menuWindowLabel, to: nameLimit))"
-        if hasReset { return head + " expired · awaiting update" }
-        if remaining == nil { return head + " no reading · awaiting update" }
-        if !isFresh { return head + " \(percentLabel) left at last reading" }
-        if window.spendControlReached == true { return head + " spend control reached" }
-        head += " \(percentLabel) left"
-        return head
+        let head = "\(window.agent.shortName) \(Self.truncate(menuWindowLabel, to: nameLimit))"
+        if hasReset { return HerdwayL10n.format("%@ expired · awaiting update", head) }
+        if remaining == nil { return HerdwayL10n.format("%@ no reading · awaiting update", head) }
+        if !isFresh { return HerdwayL10n.format("%@ %@ left at last reading", head, percentLabel) }
+        if window.spendControlReached == true { return HerdwayL10n.format("%@ spend control reached", head) }
+        return HerdwayL10n.format("%@ %@ left", head, percentLabel)
     }
 
     /// The reset for a title with no room for a sentence: whole days beyond a day ("5d"), hours and minutes
@@ -139,10 +144,10 @@ struct QuotaReading: Identifiable {
     /// The title beside the ring: what is left and when it comes back, and nothing the ring already shows.
     /// `68% · 5d`. The states with no percentage say what they are in one word; the hover has the sentence.
     var menuCompactTitle: String {
-        if hasReset { return "expired" }
-        if remaining == nil { return "no reading" }
-        if !isFresh { return "\(percentLabel) cached" }
-        if window.spendControlReached == true { return "paused" }
+        if hasReset { return HerdwayL10n.string("expired") }
+        if remaining == nil { return HerdwayL10n.string("no reading") }
+        if !isFresh { return HerdwayL10n.format("%@ cached", percentLabel) }
+        if window.spendControlReached == true { return HerdwayL10n.string("paused") }
         guard let reset = menuShortReset else { return percentLabel }
         return "\(percentLabel) · \(reset)"
     }
@@ -232,7 +237,7 @@ enum MenuBarStyle: String, CaseIterable, Sendable, Identifiable {
     /// `Claude 7-day 68% left · resets in 5d 3h · cached 22:39` — the window's name, the reset and the cache clock.
     case detailed
     var id: String { rawValue }
-    var title: String { self == .compact ? "Compact" : "Detailed" }
+    var title: String { self == .compact ? HerdwayL10n.string("Compact") : HerdwayL10n.string("Detailed") }
     var example: String { self == .compact ? "68% · 5d" : "Claude 7-day 68% left · resets in 5d 3h · cached 22:39" }
 }
 

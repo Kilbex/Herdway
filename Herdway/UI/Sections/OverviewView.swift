@@ -12,6 +12,8 @@ struct OverviewView: View {
         case usage = "Usage"
         case quotas = "Quotas"
 
+        var title: String { HerdwayL10n.string(rawValue) }
+
         static func target(for anchor: String) -> Page {
             switch anchor {
             case OverviewVerdict.quotaCardAnchor: .quotas
@@ -112,7 +114,7 @@ struct OverviewView: View {
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Picker("Overview page", selection: $page) {
-                    ForEach(Page.allCases, id: \.self) { tab in Text(tab.rawValue).tag(tab) }
+                    ForEach(Page.allCases, id: \.self) { tab in Text(tab.title).tag(tab) }
                 }
                 .labelsHidden().pickerStyle(.segmented).frame(width: 252)
             }

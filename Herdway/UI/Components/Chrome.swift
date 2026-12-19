@@ -16,10 +16,10 @@ struct PageHeader<Accessory: View>: View {
         HStack(alignment: .center, spacing: 12) {
             if let symbol { IconTile(symbol: symbol, tint: tint, size: 32) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.herdwayPageTitle).tracking(-0.5).accessibilityAddTraits(.isHeader)
+                Text(HerdwayL10n.string(title)).font(.herdwayPageTitle).tracking(-0.5).accessibilityAddTraits(.isHeader)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 if let subtitle {
-                    Text(subtitle).font(.callout).foregroundStyle(.secondary)
+                    Text(HerdwayL10n.string(subtitle)).font(.callout).foregroundStyle(.secondary)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -42,9 +42,9 @@ extension PageHeader where Accessory == EmptyView {
 enum OverviewGreeting {
     nonisolated static func salutation(at date: Date, calendar: Calendar = .current) -> String {
         switch calendar.component(.hour, from: date) {
-        case 5..<12: "Good morning"
-        case 12..<18: "Good afternoon"
-        default: "Good evening"
+        case 5..<12: HerdwayL10n.string("Good morning")
+        case 12..<18: HerdwayL10n.string("Good afternoon")
+        default: HerdwayL10n.string("Good evening")
         }
     }
 
@@ -58,22 +58,24 @@ enum OverviewGreeting {
 
     nonisolated static func title(at date: Date, fullName: String, calendar: Calendar = .current) -> String {
         let hello = salutation(at: date, calendar: calendar)
-        return firstName(from: fullName).map { "\(hello), \($0)" } ?? hello
+        return firstName(from: fullName).map { HerdwayL10n.format("%@, %@", hello, $0) } ?? hello
     }
 
     nonisolated static func status(waiting: String? = nil, runway: String? = nil, agentsInUse: Int?, liveSessions: Int?, needYou: Int?) -> String {
         var parts: [String] = []
         if let waiting { parts.append(waiting) }
         if let runway { parts.append(runway) }
-        if let agentsInUse, agentsInUse > 0 { parts.append(Format.count(agentsInUse, "agent") + " in use") }
-        if let liveSessions { parts.append(liveSessions == 0 ? "nothing running" : Format.count(liveSessions, "session") + " live") }
+        if let agentsInUse, agentsInUse > 0 { parts.append(HerdwayL10n.format("%@ in use", Format.count(agentsInUse, "agent"))) }
+        if let liveSessions { parts.append(liveSessions == 0 ? HerdwayL10n.string("nothing running") : HerdwayL10n.format("%@ live", Format.count(liveSessions, "session"))) }
         if let needYou { parts.append(needsYouPhrase(needYou)) }
         return parts.joined(separator: " · ")
     }
 
     /// "nothing needs you", "1 thing needs you", "2 things need you".
     nonisolated static func needsYouPhrase(_ count: Int) -> String {
-        count == 0 ? "nothing needs you" : "\(Format.count(count, "thing")) \(count == 1 ? "needs" : "need") you"
+        if count == 0 { return HerdwayL10n.string("nothing needs you") }
+        if count == 1 { return HerdwayL10n.format("%@ needs you", Format.count(1, "thing")) }
+        return HerdwayL10n.format("%@ need you", Format.count(count, "thing"))
     }
 }
 

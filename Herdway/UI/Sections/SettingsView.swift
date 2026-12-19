@@ -7,6 +7,8 @@ enum GeneralPane: String, CaseIterable {
     case scans = "Scans"
     case notifications = "Notifications"
     case notes = "Work notes"
+
+    var title: String { HerdwayL10n.string(rawValue) }
 }
 
 struct SettingsView: View {
@@ -47,7 +49,7 @@ private struct GeneralSettings: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("General settings", selection: $model.generalPane) {
-                ForEach(GeneralPane.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(GeneralPane.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .labelsHidden()
             .pickerStyle(.segmented)
@@ -73,6 +75,17 @@ private struct GeneralSettings: View {
     }
 
     @ViewBuilder private var workspace: some View {
+        Section("Language") {
+            Picker("Display language", selection: Binding(
+                get: { prefs.appLanguageSelection },
+                set: { model.applyLanguageSelection($0) })) {
+                ForEach(AppLanguageSelection.allCases) { option in
+                    Text(option.displayName).tag(option)
+                }
+            }
+            hint("Applies across Herdway, MCPTare, QuotaPier, and MemoPier. Standard macOS menu bar items update after reopening Herdway.")
+        }
+
         Section("Startup") {
             Toggle("Open Herdway at login", isOn: Binding(
                 get: { model.loginItemState == .on || model.loginItemState == .requiresApproval },
@@ -228,8 +241,13 @@ private struct GeneralSettings: View {
         }
     }
 
+    private func hint(_ key: LocalizedStringKey) -> some View {
+        Text(key).font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func hint(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary)
+        Text(HerdwayL10n.string(text)).font(.caption).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -285,10 +303,13 @@ struct SuiteSettingsTab: View {
 }
 
 enum SettingsCopy {
-    static let notices = "Alerts appear at 80% used or on a provider warning, and again at 95%. Each alert appears once per period and requires a reading from the last 30 minutes. For low quotas, Herdway schedules a reminder for the recorded reset time. It does not contact the provider to confirm the reset."
+    static var notices: String {
+        HerdwayL10n.string("Alerts appear at 80% used or on a provider warning, and again at 95%. Each alert appears once per period and requires a reading from the last 30 minutes. For low quotas, Herdway schedules a reminder for the recorded reset time. It does not contact the provider to confirm the reset.")
+    }
 
-    static let liveNotices = "Herdway alerts you once if Claude Code waits \(Int(LiveNotifier.waitGrace)) seconds for an answer, or \(Int(LiveNotifier.waitGraceInFront)) seconds when the terminal is in front. A dialog over running work must stay open for \(Int(LiveNotifier.dialogGrace)) seconds. Codex records turn endings but omits approval prompts. "
-        + "A turn alert reports completion or a recorded error. Stopped turns and turns that end with the terminal in front are skipped. Click an alert to bring the session’s app forward."
+    static var liveNotices: String {
+        HerdwayL10n.format("Herdway alerts you once if Claude Code waits %lld seconds for an answer, or %lld seconds when the terminal is in front. A dialog over running work must stay open for %lld seconds. Codex records turn endings but omits approval prompts. A turn alert reports completion or a recorded error. Stopped turns and turns that end with the terminal in front are skipped. Click an alert to bring the session’s app forward.", Int(LiveNotifier.waitGrace), Int(LiveNotifier.waitGraceInFront), Int(LiveNotifier.dialogGrace))
+    }
 
     /// The lengths the picker offers, with a stored value outside them kept as its own row rather than
     /// silently replaced by the nearest one.
@@ -336,7 +357,7 @@ struct DiagnosticsTab: View {
                     }
                 }
                 LabeledContent("Signed") {
-                    Text(model.codeSignature?.label ?? "Checking…").font(.callout)
+                    Text(model.codeSignature?.label ?? HerdwayL10n.string("Checking…")).font(.callout)
                         .foregroundStyle(model.codeSignature?.survivesRebuild == false ? Color.caution : Color.secondary)
                 }
                 // Why the same dialog keeps coming back is a property of how this copy was signed, not of
@@ -388,9 +409,9 @@ struct DiagnosticsTab: View {
     private func phaseValue(_ e: PhaseProgress) -> String {
         switch e.state {
         case .pending: "—"
-        case .running: "running"
+        case .running: HerdwayL10n.string("running")
         case .done(let s): Format.duration(s)
-        case .skipped: "skipped"
+        case .skipped: HerdwayL10n.string("skipped")
         }
     }
 

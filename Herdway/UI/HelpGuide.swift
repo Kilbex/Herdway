@@ -51,7 +51,7 @@ enum HelpGuide {
                 : "This copy is signed with a certificate, so macOS keeps your answers for later versions signed the same way.")]
         } ?? []
         return [
-            HelpTopic(id: .start, title: "What Herdway is for", symbol: "sparkles", blocks: [
+            HelpTopic(id: .start, title: HerdwayL10n.string("What Herdway is for"), symbol: "sparkles", blocks: [
                 .paragraph("Herdway brings together the local records that Claude Code, Codex, Cursor, Antigravity, OpenCode and Copilot CLI keep on your Mac. Use it to return to a conversation, compare usage across agents or find out what an agent loads before your first prompt."),
                 .paragraph("Start in **Overview**. Choose **Now**, **Usage** or **Quotas** in the toolbar."),
                 .bullets([
@@ -63,7 +63,7 @@ enum HelpGuide {
                 .paragraph("**Help ▸ Quick Start** brings back the guide on **Overview ▸ Now**. For details about QuotaPier, MemoPier and MCPTare, open **Settings ▸ Suite**."),
                 .paragraph("Before you apply a Doctor fix, Herdway shows you what will change. You can undo a file edit from the Doctor card or restore a backup in **Settings ▸ Backups**."),
             ]),
-            HelpTopic(id: .places, title: "The seven places", symbol: "sidebar.left", blocks: [
+            HelpTopic(id: .places, title: HerdwayL10n.string("The seven places"), symbol: "sidebar.left", blocks: [
                 .bullets([
                     "**Overview** — On **Now**, the dial shows how much quota remains. The small line marks how much you’d have left at an even pace. Open **Quotas** for the timeline of readings in each window, or **Usage** for daily totals by agent.",
                     "**Doctor** — Start with up to three suggestions in **Next up**. The badge counts high-priority issues that still need you. Lower-priority issues appear under *When you have time*. *For awareness* explains limits. Choose **Mark reviewed** to set an issue aside without changing any files. It returns if it becomes more serious or goes away and comes back. Use **Restore** under **Reviewed** to bring it back yourself.",
@@ -77,7 +77,7 @@ enum HelpGuide {
                     "**Agents** — installed versions, the version Herdway's readers were checked on, disk use, and *Switches*: each setting as your file configures it beside what the sessions actually ran with.",
                 ]),
             ]),
-            HelpTopic(id: .numbers, title: "Where numbers come from", symbol: "number", blocks: [
+            HelpTopic(id: .numbers, title: HerdwayL10n.string("Where numbers come from"), symbol: "number", blocks: [
                 .paragraph("**Load session details.** The background scan may read only the end of an older or large Codex session. Select it in **Sessions** and choose **Load session details** above the conversation to read that saved local history, with progress and **Cancel**. **View details** opens its recorded ending, file changes and commands. Resume stays available while it reads. Missing, changed or unsupported records keep an explanation; **Try again** retries a failed or cancelled read. Git's answers have their own check time."),
                 .bullets([
                     "**Measured** numbers come from the agents' own records: token counts in Claude Code transcripts and Codex rollouts, the session metrics Claude Code writes to `~/.claude.json`, OpenCode's and Copilot's session databases.",
@@ -97,7 +97,7 @@ enum HelpGuide {
                     "**The agents' own counts** are labelled as theirs: lines Claude Code changed, its web searches, and the time its retries took, which its cost record keeps apart from the API time itself. A compaction's length is Claude Code's own `durationMs`; Codex records none. A Codex compaction request's tokens, which Codex leaves out of its running total when the compaction ran on the server, are added to the thread as their own part.",
                 ]),
             ]),
-            HelpTopic(id: .changes, title: "Changes and Undo", symbol: "arrow.uturn.backward", blocks: [
+            HelpTopic(id: .changes, title: HerdwayL10n.string("Changes and Undo"), symbol: "arrow.uturn.backward", blocks: [
                 .paragraph("Every button that changes something — a Doctor fix, Enable or Disable in Inventory, Move to Trash, Quit — first opens a sheet that shows what would happen: the file and the exact lines, the items and their sizes, or the processes. Return applies exactly what is shown. If the file changed after the preview, nothing is written and the sheet shows the new preview."),
                 .bullets([
                     "Herdway uses each agent's own switches — `skillOverrides`, `disabledMcpjsonServers`, `enabled = false` — and never renames or moves an agent's files.",
@@ -107,9 +107,9 @@ enum HelpGuide {
                     "Reveal, Open and Copy change nothing, so they act at once.",
                 ]),
             ]),
-            HelpTopic(id: .limits, title: "What Herdway cannot do", symbol: "info.circle", blocks:
+            HelpTopic(id: .limits, title: HerdwayL10n.string("What Herdway cannot do"), symbol: "info.circle", blocks:
                 HerdwayLimits.all.map { .paragraph("**\($0.title).** \($0.text)") }),
-            HelpTopic(id: .privacy, title: "Reads, writes and runs", symbol: "lock.shield", blocks: [
+            HelpTopic(id: .privacy, title: HerdwayL10n.string("Reads, writes and runs"), symbol: "lock.shield", blocks: [
                 .paragraph("**Reads** the folders your agents keep (`~/.claude`, `~/.claude.json`, `~/.codex`, `~/.cursor`, Cursor's `~/Library/Application Support/Cursor/User`, Antigravity's `~/.gemini/config`, `~/.gemini/GEMINI.md` and `~/.gemini/antigravity*`, `~/.config/opencode`, `~/.local/share/opencode`, `~/.copilot`, `~/.agents`) and, in the projects those agents have opened, their instruction files, skills, settings and MCP configuration. From `~/.codex/auth.json` it reads only the sign-in mode, which decides how Codex loads plugins; the credentials in that file are never decoded."),
                 .paragraph("**Writes** only the files a change you applied names, and its own data in `~/Library/Application Support/Herdway`: the session index, the backups, and the list of changes it made."),
                 .bullets([
@@ -118,14 +118,14 @@ enum HelpGuide {
                     "**Network** — Herdway sends no session data with these checks. MCPTare contacts an HTTP MCP server only when you press Weigh or Check. A stdio server can use the network just as it does when your agent starts it. Antigravity quota checks use `agy` to contact the provider. Herdway checks its release feed only when you choose **Check for Updates…** or opt into weekly checks.",
                 ]),
             ]),
-            HelpTopic(id: .folders, title: "Folder access", symbol: "folder.badge.questionmark", blocks: [
+            HelpTopic(id: .folders, title: HerdwayL10n.string("Folder access"), symbol: "folder.badge.questionmark", blocks: [
                 .paragraph("macOS guards Desktop, Documents and Downloads and asks you before any app reads them. Herdway asks only for the ones your agents' projects are in, so a folder you keep no projects in is never asked about."),
                 .paragraph("If you answered Don't Allow, macOS does not ask again. Open **System Settings ▸ Privacy & Security ▸ Files & Folders**, turn Herdway on for the folder, and reopen Herdway. **Settings ▸ Diagnostics** shows what macOS answered for each folder."),
             ] + signatureAdvice),
-            HelpTopic(id: .shortcuts, title: "Keyboard", symbol: "keyboard", blocks: [
+            HelpTopic(id: .shortcuts, title: HerdwayL10n.string("Keyboard"), symbol: "keyboard", blocks: [
                 .keys(shortcutRows),
             ]),
-            HelpTopic(id: .menuBar, title: "Menu bar, notices and login", symbol: "menubar.rectangle", blocks: [
+            HelpTopic(id: .menuBar, title: HerdwayL10n.string("Menu bar, notices and login"), symbol: "menubar.rectangle", blocks: [
                 .paragraph("The menu bar ring shows how much is left in the quota window shown on **Overview ▸ Now**. Herdway considers readings whose reset time hasn’t passed. It gives priority to recent readings, then to windows marked active, then to the one with the most spent. The title shows the percentage left and the time until reset, such as `68% · 5d`. The ring turns amber when quota runs low and red when it’s nearly gone. After 30 minutes, or if the time of the reading is unknown, the title says `cached` and the ring stops showing a balance."),
                 .paragraph("Rest the pointer on the ring to see cached windows. Click it to compare their balances, reset times and reading ages. The tick on each bar marks an even pace when that comparison is available. Older readings show the percentage as of the recorded time. **Quota details** opens **Overview ▸ Quotas**, where you can check the timeline. Opening a provider’s usage page leaves the local reading unchanged."),
                 .paragraph("In **Settings ▸ General ▸ Workspace**, set **Quota display** to **Compact** or **Detailed**. Turn off **Show remaining quota beside the icon** to hide the text. Closing the window keeps Herdway running. Choose **Open Herdway** to return or **Quit Herdway** from the menu bar options to stop it."),
@@ -135,11 +135,11 @@ enum HelpGuide {
                 .paragraph("Click the notice or select the waiting session in the menu bar to bring its app forward. If Herdway can’t find the app, the menu bar opens **Live Runtime**. You may still need to choose the right tab. Adjust both notices and the minimum turn length in **Settings ▸ General ▸ Notifications ▸ Live session notices**."),
                 .paragraph("**Open at login.** Herdway needs to be running to keep work notes and deliver notices. If Herdway is running from a disk image or a temporary folder, move it to Applications before enabling **Settings ▸ General ▸ Workspace ▸ Open Herdway at login**. macOS lists it under Login Items, where you can remove it even if Herdway is closed."),
             ]),
-            HelpTopic(id: .problems, title: "Reporting a problem", symbol: "ladybug", blocks: [
+            HelpTopic(id: .problems, title: HerdwayL10n.string("Reporting a problem"), symbol: "ladybug", blocks: [
                 .paragraph("**Help ▸ Diagnostic Report** puts together what a report needs — Herdway's version and build, macOS, your agents' versions, how long each step of the last scan took, what could not be read, and a summary of Herdway's most recent crash if macOS recorded one — as text you can read before you copy it. It holds counts, not the contents of your files; paths in your home folder are shortened to `~`."),
                 .paragraph("If a number looks wrong after an agent updated, check **Agents**: it shows the version each reader was checked on, and the Doctor says when your sessions were written by a newer one."),
             ]),
-            HelpTopic(id: .updating, title: "Updating and uninstalling", symbol: "arrow.down.app", blocks: [
+            HelpTopic(id: .updating, title: HerdwayL10n.string("Updating and uninstalling"), symbol: "arrow.down.app", blocks: [
                 .paragraph("**Help ▸ Check for Updates…** checks the release feed configured for this copy. The request carries no version, identifier or cookie. If an update is available, Herdway offers a link to download the disk image in your browser. Herdway never downloads or installs an update automatically. Weekly checks stay off until you opt in. Change that choice in **Settings ▸ General ▸ Workspace**. A copy without a feed makes no request and shows its version, build and source. Get updates from whoever provided that copy."),
                 .paragraph("**Help ▸ Report a Problem…** explains how to review a Diagnostic Report and open the public issue form."),
                 .paragraph("To update, quit Herdway and replace it in Applications with the new version. Your settings, index and backups stay where they are."),
@@ -151,13 +151,13 @@ enum HelpGuide {
     /// The keys, from the same table the Go menu and the ⌘K palette are built from, plus the three chords the
     /// app answers outside it.
     static var shortcutRows: [HelpTopic.KeyRow] {
-        [HelpTopic.KeyRow(keys: "⌘K", action: "Jump to a place, project, session, skill or server"),
-         HelpTopic.KeyRow(keys: "⌘R", action: "Rescan everything")]
+        [HelpTopic.KeyRow(keys: "⌘K", action: HerdwayL10n.string("Jump to a place, project, session, skill or server")),
+         HelpTopic.KeyRow(keys: "⌘R", action: HerdwayL10n.string("Rescan everything"))]
         + HerdwayShortcut.all.map { HelpTopic.KeyRow(keys: $0.label, action: $0.hint.prefix(1).uppercased() + $0.hint.dropFirst()) }
-        + [HelpTopic.KeyRow(keys: "⌥⌘R", action: "Reveal the selected project or session in Finder"),
-           HelpTopic.KeyRow(keys: "⌥⌘C", action: "Copy its full path"),
-           HelpTopic.KeyRow(keys: "⌘↵", action: "In ⌘K, reveal the highlighted project or session in Finder"),
-           HelpTopic.KeyRow(keys: "← → ↑ ↓", action: "In the Sessions calendar, move a week or a day; Return or Space lists that day"),
+        + [HelpTopic.KeyRow(keys: "⌥⌘R", action: HerdwayL10n.string("Reveal the selected project or session in Finder")),
+           HelpTopic.KeyRow(keys: "⌥⌘C", action: HerdwayL10n.string("Copy its full path")),
+           HelpTopic.KeyRow(keys: "⌘↵", action: HerdwayL10n.string("In ⌘K, reveal the highlighted project or session in Finder")),
+           HelpTopic.KeyRow(keys: "← → ↑ ↓", action: HerdwayL10n.string("In the Sessions calendar, move a week or a day; Return or Space lists that day")),
            HelpTopic.KeyRow(keys: "⌘,", action: "Settings")]
     }
 }

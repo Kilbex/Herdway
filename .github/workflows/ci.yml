@@ -50,6 +50,7 @@ jobs:
         working-directory: Herdway
         run: |
           plutil -lint Herdway.xcodeproj/project.pbxproj
+          python3 -B tools/sync-l10n.py --check
           sh ../MemoPier/tools/check-herdway-drift.sh ../Herdway
           for script in tools/*.sh; do
             shebang="$(head -n 1 "$script")"

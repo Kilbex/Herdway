@@ -78,35 +78,78 @@ enum Format {
     }
 
     private static let relativeLock = NSLock()
-    nonisolated(unsafe) static let relative: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .abbreviated
-        return f
-    }()
+    private nonisolated(unsafe) static var relativeFormatters: [HerdwayLanguage: RelativeDateTimeFormatter] = [:]
+
+    private static func relativeFormatter(for language: HerdwayLanguage) -> RelativeDateTimeFormatter {
+        relativeLock.withLock {
+            if let existing = relativeFormatters[language] { return existing }
+            let f = RelativeDateTimeFormatter()
+            f.unitsStyle = .abbreviated
+            f.locale = language.locale
+            relativeFormatters[language] = f
+            return f
+        }
+    }
+
+    static var relative: RelativeDateTimeFormatter {
+        relativeFormatter(for: HerdwayLocalization.current)
+    }
 
     /// `to` is the instant to measure from, so a caller that already holds one clock does not introduce a
     /// second. Everything about a quota reading is taken at `QuotaReading.now`, and a clause rendered against
     /// `Date()` instead could contradict the guard that allowed it — see `OverviewVerdict.quotaSentence`.
     static func relative(_ date: Date?, to now: Date = Date()) -> String {
-        guard let date else { return "never" }
+        guard let date else { return HerdwayL10n.string("never") }
         // The formatter has no word for "this second": it says "in 0s" for anything under one, which reads as a
         // time still to come — "sampled in 0s" under the Live Runtime header, "Undone in 0s" after an Undo.
-        if abs(date.timeIntervalSince(now)) < 1 { return "just now" }
-        return relativeLock.withLock { relative.localizedString(for: date, relativeTo: now) }
+        if abs(date.timeIntervalSince(now)) < 1 { return HerdwayL10n.string("just now") }
+        let lang = HerdwayLocalization.current
+        return relativeLock.withLock {
+            let f: RelativeDateTimeFormatter
+            if let existing = relativeFormatters[lang] {
+                f = existing
+            } else {
+                let created = RelativeDateTimeFormatter()
+                created.unitsStyle = .abbreviated
+                created.locale = lang.locale
+                relativeFormatters[lang] = created
+                f = created
+            }
+            return f.localizedString(for: date, relativeTo: now)
+        }
     }
 
-    static let dateTime: DateFormatter = {
-        let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .short; return f
-    }()
+    private static let dateLock = NSLock()
+    private nonisolated(unsafe) static var cachedDateFormatters: [String: DateFormatter] = [:]
+
+    private static func cachedFormatter(_ key: String, build: (Locale) -> DateFormatter) -> DateFormatter {
+        let lang = HerdwayLocalization.current
+        let fullKey = "\(lang.rawValue)|\(key)"
+        return dateLock.withLock {
+            if let existing = cachedDateFormatters[fullKey] { return existing }
+            let locale = lang == .en ? Locale.current : lang.locale
+            let f = build(locale)
+            cachedDateFormatters[fullKey] = f
+            return f
+        }
+    }
+
+    static var dateTime: DateFormatter {
+        cachedFormatter("dateTime") { locale in
+            let f = DateFormatter(); f.locale = locale; f.dateStyle = .medium; f.timeStyle = .short; return f
+        }
+    }
 
     static func date(_ d: Date?) -> String { d.map { dateTime.string(from: $0) } ?? "—" }
 
     /// Time of day only, for a label that has no room for a date. Used by the menu-bar title, which states
     /// the cache clock only while the reading is younger than the ambiguity window; anything older says how
     /// long ago instead, through `Format.relative`.
-    static let clockTime: DateFormatter = {
-        let f = DateFormatter(); f.dateStyle = .none; f.timeStyle = .short; return f
-    }()
+    static var clockTime: DateFormatter {
+        cachedFormatter("clockTime") { locale in
+            let f = DateFormatter(); f.locale = locale; f.dateStyle = .none; f.timeStyle = .short; return f
+        }
+    }
 
     static func clock(_ d: Date?, calendar: Calendar = .current) -> String {
         d.map { formatted($0, using: clockTime, calendar: calendar) } ?? "—"
@@ -125,11 +168,13 @@ enum Format {
     }
 
     private static func template(_ t: String) -> DateFormatter {
-        let f = DateFormatter(); f.setLocalizedDateFormatFromTemplate(t); return f
+        cachedFormatter("tpl:\(t)") { locale in
+            let f = DateFormatter(); f.locale = locale; f.setLocalizedDateFormatFromTemplate(t); return f
+        }
     }
-    static let weekday = template("EEE")
-    static let monthDay = template("MMMd")
-    static let monthDayYear = template("yMMMd")
+    static var weekday: DateFormatter { template("EEE") }
+    static var monthDay: DateFormatter { template("MMMd") }
+    static var monthDayYear: DateFormatter { template("yMMMd") }
 
     /// A date the way a list sorted by date wants it: "Today, 4:02 AM", "Yesterday, 11:41 PM", "Wed, 9:12 PM"
     /// inside the week, "Sep 3, 9:12 PM" inside the year, "Sep 3, 2025" before it. `date(_:)` is the full form,
@@ -137,9 +182,9 @@ enum Format {
     static func shortDate(_ d: Date?, now: Date = Date(), calendar: Calendar = .current) -> String {
         guard let d else { return "—" }
         let time = clock(d, calendar: calendar)
-        if calendar.isDate(d, inSameDayAs: now) { return "Today, " + time }
+        if calendar.isDate(d, inSameDayAs: now) { return HerdwayL10n.format("Today, %@", time) }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(d, inSameDayAs: yesterday) {
-            return "Yesterday, " + time
+            return HerdwayL10n.format("Yesterday, %@", time)
         }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: d), to: calendar.startOfDay(for: now)).day ?? .max
         if days >= 0 && days < 7 { return formatted(d, using: weekday, calendar: calendar) + ", " + time }
@@ -150,7 +195,7 @@ enum Format {
     }
 
     static func count(_ n: Int, _ singular: String, _ plural: String? = nil) -> String {
-        "\(n) " + (n == 1 ? singular : (plural ?? singular + "s"))
+        HerdwayLocalization.localizedCount(n, singular: singular, plural: plural)
     }
 
     /// A project path as a name, or `nil` when the path names no project.
@@ -182,9 +227,40 @@ enum Format {
     /// `conjunction` is "or" for a choice: "run Claude Code or Codex".
     static func list(_ items: [String], conjunction: String = "and") -> String {
         switch items.count {
-        case 0: ""
-        case 1: items[0]
-        default: items.dropLast().joined(separator: ", ") + " \(conjunction) " + items[items.count - 1]
+        case 0: return ""
+        case 1: return items[0]
+        default:
+            let lang = HerdwayLocalization.current
+            if lang == .en {
+                return items.dropLast().joined(separator: ", ") + " \(conjunction) " + items[items.count - 1]
+            }
+            let sep: String
+            let joiner: String
+            let isOr = conjunction == "or"
+            switch lang {
+            case .zhHans, .zhHant:
+                sep = "、"
+                joiner = isOr ? "或" : "和"
+            case .ja:
+                sep = "、"
+                joiner = isOr ? "または" : "と"
+            case .ko:
+                sep = ", "
+                joiner = isOr ? " 또는 " : " 및 "
+            case .es:
+                sep = ", "
+                joiner = isOr ? " o " : " y "
+            case .fr:
+                sep = ", "
+                joiner = isOr ? " ou " : " et "
+            case .de:
+                sep = ", "
+                joiner = isOr ? " oder " : " und "
+            case .en:
+                sep = ", "
+                joiner = " \(conjunction) "
+            }
+            return items.dropLast().joined(separator: sep) + joiner + items[items.count - 1]
         }
     }
 }

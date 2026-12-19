@@ -354,10 +354,10 @@ extension CodexSessions {
 enum LiveStateCopy {
     static func label(_ state: LiveState) -> String {
         switch state {
-        case .waiting: "Waiting for you"
-        case .working: "Working"
-        case .ready: "Ready"
-        case .running: "Running"
+        case .waiting: HerdwayL10n.string("Waiting for you")
+        case .working: HerdwayL10n.string("Working")
+        case .ready: HerdwayL10n.string("Ready")
+        case .running: HerdwayL10n.string("Running")
         }
     }
 
@@ -366,12 +366,12 @@ enum LiveStateCopy {
     static func reason(_ raw: String?) -> String? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
         switch raw {
-        case "permission prompt": return "permission prompt"
-        case "input needed": return "a question for you"
-        case "dialog open": return "a dialog is open"
-        case "sandbox request": return "sandbox request"
-        case "worker request": return "a sub-agent's request"
-        case "goal proposal": return "a goal to confirm"
+        case "permission prompt": return HerdwayL10n.string("permission prompt")
+        case "input needed": return HerdwayL10n.string("a question for you")
+        case "dialog open": return HerdwayL10n.string("a dialog is open")
+        case "sandbox request": return HerdwayL10n.string("sandbox request")
+        case "worker request": return HerdwayL10n.string("a sub-agent's request")
+        case "goal proposal": return HerdwayL10n.string("a goal to confirm")
         default: return raw.count > 40 ? String(raw.prefix(39)) + "…" : raw
         }
     }
@@ -383,7 +383,7 @@ enum LiveStateCopy {
     /// "turn ended with an error", "turn ended: usage limit reached".
     static func ending(_ raw: String) -> String {
         let words = problem(raw)
-        return words == "an error" ? "turn ended with an error" : "turn ended: \(words)"
+        return words == "an error" ? HerdwayL10n.string("turn ended with an error") : HerdwayL10n.format("turn ended: %@", HerdwayL10n.string(words))
     }
 
     /// How long, as a counter reads: whole units, rounded down, so "1 min" is never said at 45 seconds.
@@ -408,10 +408,10 @@ enum LiveStateCopy {
         case .working(let since):
             return [held(since)].compactMap { $0 }
         case .ready(let since, let ranFor, let interrupted, let problem):
-            return [problem.map(ending) ?? (interrupted ? "turn stopped" : nil), held(since),
-                    ranFor.flatMap { $0 >= 1 ? "last turn \(elapsed($0))" : nil }].compactMap { $0 }
+            return [problem.map(ending) ?? (interrupted ? HerdwayL10n.string("turn stopped") : nil), held(since),
+                    ranFor.flatMap { $0 >= 1 ? HerdwayL10n.format("last turn %@", elapsed($0)) : nil }].compactMap { $0 }
         case .running(let lastActivity):
-            return [lastActivity.map { "last wrote \(Format.relative($0, to: now))" }].compactMap { $0 }
+            return [lastActivity.map { HerdwayL10n.format("last wrote %@", Format.relative($0, to: now)) }].compactMap { $0 }
         }
     }
 
@@ -430,20 +430,22 @@ enum LiveStateCopy {
     static func headline(waiting names: [String]) -> String? {
         switch names.count {
         case 0: nil
-        case 1: "\(names[0]) is waiting for you"
-        default: "\(names.count) sessions are waiting for you"
+        case 1: HerdwayL10n.format("%@ is waiting for you", names[0])
+        default: HerdwayL10n.format("%lld sessions are waiting for you", names.count)
         }
     }
 
     static func headline(_ sessions: [LiveSession]) -> String? { headline(waiting: sessions.waitingForYou.map(\.shortName)) }
 
     /// The legend behind Live Runtime's ⓘ: each word, and where it comes from.
-    static let legend: [(term: String, meaning: String)] = [
-        ("Waiting for you", "Claude Code stopped for a permission prompt, a question or a dialog, and wrote that in its session file. A dialog counts only when Herdway saw it open over running work; one on a session where nothing was running, or already open when Herdway first saw the session, is shown and raises nothing."),
-        ("Working", "A turn is running. Claude Code's session file says so; for Codex, its rollout holds a turn that started and has not ended."),
-        ("Ready", "No turn is running and nothing is being asked. The time is how long it has been so; a turn you stopped, or one the agent recorded an error for, says so."),
-        ("Running", "The process is alive, and Herdway has no turn state for it: this agent records none it reads, or the record has not been found."),
-    ]
+    static var legend: [(term: String, meaning: String)] {
+        [
+            (HerdwayL10n.string("Waiting for you"), HerdwayL10n.string("Claude Code stopped for a permission prompt, a question or a dialog, and wrote that in its session file. A dialog counts only when Herdway saw it open over running work; one on a session where nothing was running, or already open when Herdway first saw the session, is shown and raises nothing.")),
+            (HerdwayL10n.string("Working"), HerdwayL10n.string("A turn is running. Claude Code's session file says so; for Codex, its rollout holds a turn that started and has not ended.")),
+            (HerdwayL10n.string("Ready"), HerdwayL10n.string("No turn is running and nothing is being asked. The time is how long it has been so; a turn you stopped, or one the agent recorded an error for, says so.")),
+            (HerdwayL10n.string("Running"), HerdwayL10n.string("The process is alive, and Herdway has no turn state for it: this agent records none it reads, or the record has not been found.")),
+        ]
+    }
     /// What the states cannot say, stated once beside the legend.
-    static let legendLimit = "Codex does not write approval prompts to its rollout, so a Codex thread waiting on one reads Working. Each state is the agent's own record with the time it wrote it — Herdway infers none from silence."
+    static var legendLimit: String { HerdwayL10n.string("Codex does not write approval prompts to its rollout, so a Codex thread waiting on one reads Working. Each state is the agent's own record with the time it wrote it — Herdway infers none from silence.") }
 }

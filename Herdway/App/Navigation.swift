@@ -15,37 +15,37 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable, Codable {
     /// Visible context for unfamiliar section names; short enough for the narrowest sidebar.
     var navigationHint: String {
         switch self {
-        case .overview: "At a glance"
-        case .doctor: "Setup issues & fixes"
-        case .projects: "By workspace"
-        case .sessions: "Past conversations"
-        case .runtime: "Running now"
-        case .inventory: "Skills, servers, rules"
-        case .agents: "Versions & settings"
+        case .overview: HerdwayL10n.string("At a glance")
+        case .doctor: HerdwayL10n.string("Setup issues & fixes")
+        case .projects: HerdwayL10n.string("By workspace")
+        case .sessions: HerdwayL10n.string("Past conversations")
+        case .runtime: HerdwayL10n.string("Running now")
+        case .inventory: HerdwayL10n.string("Skills, servers, rules")
+        case .agents: HerdwayL10n.string("Versions & settings")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .overview: "Your workspace at a glance"
-        case .doctor: "A little care for a smoother workspace"
-        case .projects: "Context, configuration, and activity by project"
-        case .sessions: "Explore conversations, token usage, and cost"
-        case .runtime: "See what’s running right now"
-        case .inventory: "Skills, servers, rules and everything else installed"
-        case .agents: "Installations, versions, and effective settings"
+        case .overview: HerdwayL10n.string("Your workspace at a glance")
+        case .doctor: HerdwayL10n.string("A little care for a smoother workspace")
+        case .projects: HerdwayL10n.string("Context, configuration, and activity by project")
+        case .sessions: HerdwayL10n.string("Explore conversations, token usage, and cost")
+        case .runtime: HerdwayL10n.string("See what’s running right now")
+        case .inventory: HerdwayL10n.string("Skills, servers, rules and everything else installed")
+        case .agents: HerdwayL10n.string("Installations, versions, and effective settings")
         }
     }
 
     var title: String {
         switch self {
-        case .overview: "Overview"
-        case .doctor: "Doctor"
-        case .projects: "Projects"
-        case .sessions: "Sessions"
-        case .runtime: "Live Runtime"
-        case .inventory: "Inventory"
-        case .agents: "Agents"
+        case .overview: HerdwayL10n.string("Overview")
+        case .doctor: HerdwayL10n.string("Doctor")
+        case .projects: HerdwayL10n.string("Projects")
+        case .sessions: HerdwayL10n.string("Sessions")
+        case .runtime: HerdwayL10n.string("Live Runtime")
+        case .inventory: HerdwayL10n.string("Inventory")
+        case .agents: HerdwayL10n.string("Agents")
         }
     }
 
@@ -72,35 +72,35 @@ enum InventoryTab: String, CaseIterable, Identifiable, Hashable, Codable {
 
     var title: String {
         switch self {
-        case .skills: "Skills"
-        case .subagents: "Sub-Agents"
-        case .mcp: "MCP Servers"
-        case .rules: "Rules & Commands"
-        case .hooks: "Hooks"
-        case .plugins: "Plugins"
+        case .skills: HerdwayL10n.string("Skills")
+        case .subagents: HerdwayL10n.string("Sub-Agents")
+        case .mcp: HerdwayL10n.string("MCP Servers")
+        case .rules: HerdwayL10n.string("Rules & Commands")
+        case .hooks: HerdwayL10n.string("Hooks")
+        case .plugins: HerdwayL10n.string("Plugins")
         }
     }
 
     /// The Inventory search field's prompt while this tab is showing.
     var searchPrompt: String {
         switch self {
-        case .skills: "Search skills"
-        case .subagents: "Search sub-agents"
-        case .mcp: "Search servers"
-        case .rules: "Search rules and commands"
-        case .hooks: "Search hooks and sources"
-        case .plugins: "Search plugins"
+        case .skills: HerdwayL10n.string("Search skills")
+        case .subagents: HerdwayL10n.string("Search sub-agents")
+        case .mcp: HerdwayL10n.string("Search servers")
+        case .rules: HerdwayL10n.string("Search rules and commands")
+        case .hooks: HerdwayL10n.string("Search hooks and sources")
+        case .plugins: HerdwayL10n.string("Search plugins")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .skills: "Explore what your agents can do"
-        case .subagents: "Specialists your agents can call on"
-        case .mcp: "Connections, tools, and server performance"
-        case .rules: "Instructions and shortcuts that shape your work"
-        case .hooks: "Automation around every agent action"
-        case .plugins: "Extensions that bring it all together"
+        case .skills: HerdwayL10n.string("Explore what your agents can do")
+        case .subagents: HerdwayL10n.string("Specialists your agents can call on")
+        case .mcp: HerdwayL10n.string("Connections, tools, and server performance")
+        case .rules: HerdwayL10n.string("Instructions and shortcuts that shape your work")
+        case .hooks: HerdwayL10n.string("Automation around every agent action")
+        case .plugins: HerdwayL10n.string("Extensions that bring it all together")
         }
     }
 
@@ -120,10 +120,10 @@ enum AgentsTab: String, CaseIterable, Identifiable, Hashable, Codable {
     case installed, switches
 
     var id: String { rawValue }
-    var title: String { self == .installed ? "Installed" : "Switches" }
+    var title: String { self == .installed ? HerdwayL10n.string("Installed") : HerdwayL10n.string("Switches") }
     var subtitle: String {
-        self == .installed ? "Installations, versions, and configuration"
-                           : "Compare configured and effective settings"
+        self == .installed ? HerdwayL10n.string("Installations, versions, and configuration")
+                           : HerdwayL10n.string("Compare configured and effective settings")
     }
     var symbol: String { self == .installed ? "cpu" : "slider.horizontal.3" }
 }
@@ -307,8 +307,8 @@ enum HerdwayShortcut: Hashable, Sendable, Identifiable {
     var title: String {
         switch self {
         case .section(let section): section.title
-        case .backToOverview: "Back to Overview"
-        case .findInSection: "Find in This Section"
+        case .backToOverview: HerdwayL10n.string("Back to Overview")
+        case .findInSection: HerdwayL10n.string("Find in This Section")
         }
     }
 
@@ -333,8 +333,8 @@ enum HerdwayShortcut: Hashable, Sendable, Identifiable {
     var hint: String {
         switch self {
         case .section(let section): section.title
-        case .backToOverview: "back to the Overview"
-        case .findInSection: "search this section"
+        case .backToOverview: HerdwayL10n.string("back to the Overview")
+        case .findInSection: HerdwayL10n.string("search this section")
         }
     }
 
@@ -349,7 +349,7 @@ enum HerdwayShortcut: Hashable, Sendable, Identifiable {
         }
         var parts: [String] = []
         if let first = numbered.first, let last = numbered.last {
-            parts.append(first == last ? "\(first) \(SidebarSection.overview.title)" : "\(first)–\(last) sidebar rows")
+            parts.append(first == last ? "\(first) \(SidebarSection.overview.title)" : HerdwayL10n.format("%@–%@ sidebar rows", first, last))
         }
         parts += all.compactMap { shortcut -> String? in
             if case .section = shortcut { return nil }

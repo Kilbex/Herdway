@@ -427,12 +427,22 @@ struct SidebarView: View {
     /// What a sidebar badge counts, in one clause. Pure, so a test can hold each section to having one.
     nonisolated static func badgeMeaning(_ section: SidebarSection, count: Int, waiting: Int = 0) -> String {
         switch section {
-        case .doctor: "\(Format.count(count, "finding")) \(count == 1 ? "needs" : "need") you: high priority, not yet reviewed"
-        case .projects: Format.count(count, "project")
-        case .sessions: "\(Format.count(count, "session")), not counting the runs they spawned"
-        case .runtime: waiting > 0 ? "\(waiting) of \(Format.count(count, "agent session")) live now \(waiting == 1 ? "is" : "are") waiting for you"
-                                   : "\(Format.count(count, "agent session")) live now"
-        case .overview, .inventory, .agents: ""
+        case .doctor:
+            if count == 1 {
+                return HerdwayL10n.format("%@ needs you: high priority, not yet reviewed", Format.count(1, "finding"))
+            }
+            return HerdwayL10n.format("%@ need you: high priority, not yet reviewed", Format.count(count, "finding"))
+        case .projects: return Format.count(count, "project")
+        case .sessions: return HerdwayL10n.format("%@, not counting the runs they spawned", Format.count(count, "session"))
+        case .runtime:
+            if waiting > 0 {
+                if waiting == 1 {
+                    return HerdwayL10n.format("%lld of %@ live now is waiting for you", waiting, Format.count(count, "agent session"))
+                }
+                return HerdwayL10n.format("%lld of %@ live now are waiting for you", waiting, Format.count(count, "agent session"))
+            }
+            return HerdwayL10n.format("%@ live now", Format.count(count, "agent session"))
+        case .overview, .inventory, .agents: return ""
         }
     }
 }
@@ -523,8 +533,8 @@ private struct SidebarFooter: View {
                 StatusLight(color: model.isScanBusy ? Color.caution : Color.positive, size: 5)
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     let age = model.lastRefreshDescription
-                    let line = model.isScanBusy ? ScanCopy.status(model.refreshStatus) : "Local · \(age)"
-                    let helpLine = model.isScanBusy ? ScanCopy.status(model.refreshStatus) : "Local only · \(age)"
+                    let line = model.isScanBusy ? ScanCopy.status(model.refreshStatus) : HerdwayL10n.format("Local · %@", age)
+                    let helpLine = model.isScanBusy ? ScanCopy.status(model.refreshStatus) : HerdwayL10n.format("Local only · %@", age)
                     Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(helpLine)
                 }
                 Spacer(minLength: 0)

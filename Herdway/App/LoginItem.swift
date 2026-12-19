@@ -43,21 +43,21 @@ enum LoginItemCopy {
     /// folder is not where Herdway lives. The sentence says what to do rather than asserting a macOS limit.
     static func unavailableReason(_ location: InstallLocation) -> String? {
         guard location.isTemporary else { return nil }
-        return "Herdway is running from the disk image or a temporary copy. Move it to Applications, open it from there, and turn this on."
+        return HerdwayL10n.string("Herdway is running from the disk image or a temporary copy. Move it to Applications, open it from there, and turn this on.")
     }
 
     /// The pane's name as macOS 15 and later print it. "Login Items" alone was the name before macOS 15; the
     /// item itself is listed under Open at Login in that pane.
     static var settingsPane: String {
-        if #available(macOS 15, *) { return "System Settings ▸ General ▸ Login Items & Extensions" }
-        return "System Settings ▸ General ▸ Login Items"
+        if #available(macOS 15, *) { return HerdwayL10n.string("System Settings ▸ General ▸ Login Items & Extensions") }
+        return HerdwayL10n.string("System Settings ▸ General ▸ Login Items")
     }
 
     static func line(_ state: LoginItem.State) -> String {
         switch state {
-        case .on: "Herdway opens when you log in, so the menu bar reading and quota notices are there from the start. macOS lists it under \(settingsPane)."
-        case .off: "Herdway opens only when you open it. The menu bar reading and quota notices exist only while it is running."
-        case .requiresApproval: "macOS is holding this until you approve Herdway under \(settingsPane)."
+        case .on: HerdwayL10n.format("Herdway opens when you log in, so the menu bar reading and quota notices are there from the start. macOS lists it under %@.", settingsPane)
+        case .off: HerdwayL10n.string("Herdway opens only when you open it. The menu bar reading and quota notices exist only while it is running.")
+        case .requiresApproval: HerdwayL10n.format("macOS is holding this until you approve Herdway under %@.", settingsPane)
         case .unavailable(let reason): reason
         }
     }

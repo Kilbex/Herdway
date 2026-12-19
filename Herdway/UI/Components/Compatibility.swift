@@ -11,7 +11,7 @@ extension View {
     }
 
     func herdwaySearchable(text: Binding<String>, prompt: String = "Search") -> some View {
-        modifier(HerdwaySearchModifier(text: text, prompt: prompt))
+        modifier(HerdwaySearchModifier(text: text, prompt: HerdwayL10n.string(prompt)))
     }
 
     @ViewBuilder

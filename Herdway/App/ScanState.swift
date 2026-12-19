@@ -48,22 +48,22 @@ enum DataState: String, Sendable, Equatable, CaseIterable {
 /// indexed transcripts — a view that read it would re-render the whole Overview hundreds of times per scan.
 enum ScanCopy {
     static func status(_ text: String) -> String {
-        text.isEmpty ? "Opening your saved workspace…" : text
+        text.isEmpty ? HerdwayL10n.string("Opening your saved workspace…") : HerdwayL10n.string(text)
     }
 
     static func scanning(_ phase: ScanPhase) -> String {
         switch phase {
-        case .permissions: "Checking folder access…"
-        case .inventory: "Scanning agent folders…"
-        case .sessions: "Indexing sessions…"
-        case .disk: "Measuring disk…"
-        case .usage: "Computing usage…"
-        case .git: "Asking git about changed files…"
-        case .forecast: "Forecasting context…"
-        case .quota: "Reading quota windows…"
-        case .settings: "Reading switches and latency…"
-        case .runtime: "Sampling processes…"
-        case .doctor: "Running doctor…"
+        case .permissions: HerdwayL10n.string("Checking folder access…")
+        case .inventory: HerdwayL10n.string("Scanning agent folders…")
+        case .sessions: HerdwayL10n.string("Indexing sessions…")
+        case .disk: HerdwayL10n.string("Measuring disk…")
+        case .usage: HerdwayL10n.string("Computing usage…")
+        case .git: HerdwayL10n.string("Asking git about changed files…")
+        case .forecast: HerdwayL10n.string("Forecasting context…")
+        case .quota: HerdwayL10n.string("Reading quota windows…")
+        case .settings: HerdwayL10n.string("Reading switches and latency…")
+        case .runtime: HerdwayL10n.string("Sampling processes…")
+        case .doctor: HerdwayL10n.string("Running doctor…")
         }
     }
 

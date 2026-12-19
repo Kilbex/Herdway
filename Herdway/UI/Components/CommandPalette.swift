@@ -15,25 +15,25 @@ enum PaletteCommand: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .refresh: "Refresh everything"
-        case .usage: "Usage by agent"
-        case .quotas: "Quota windows"
-        case .benchServers: "Bench MCP servers"
-        case .settings: "Open Settings"
-        case .backups: "Backups & undo"
-        case .revealBackups: "Reveal backups in Finder"
+        case .refresh: HerdwayL10n.string("Refresh everything")
+        case .usage: HerdwayL10n.string("Usage by agent")
+        case .quotas: HerdwayL10n.string("Quota windows")
+        case .benchServers: HerdwayL10n.string("Bench MCP servers")
+        case .settings: HerdwayL10n.string("Open Settings")
+        case .backups: HerdwayL10n.string("Backups & undo")
+        case .revealBackups: HerdwayL10n.string("Reveal backups in Finder")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .refresh: "Rescan agent folders, sessions and running processes"
-        case .usage: "Compare activity, tokens and estimated costs"
-        case .quotas: "View remaining capacity and reset times"
-        case .benchServers: "Time personal servers and trusted local project servers"
-        case .settings: "History window, costs, menu bar, editor"
-        case .backups: "Every change Herdway made, with Restore"
-        case .revealBackups: "The folder Herdway writes a backup to before every change"
+        case .refresh: HerdwayL10n.string("Rescan agent folders, sessions and running processes")
+        case .usage: HerdwayL10n.string("Compare activity, tokens and estimated costs")
+        case .quotas: HerdwayL10n.string("View remaining capacity and reset times")
+        case .benchServers: HerdwayL10n.string("Time personal servers and trusted local project servers")
+        case .settings: HerdwayL10n.string("History window, costs, menu bar, editor")
+        case .backups: HerdwayL10n.string("Every change Herdway made, with Restore")
+        case .revealBackups: HerdwayL10n.string("The folder Herdway writes a backup to before every change")
         }
     }
 
@@ -79,13 +79,13 @@ struct PaletteItem: Identifiable, Hashable, Sendable {
 
         var heading: String {
             switch self {
-            case .destination: "Go to"
-            case .command: "Actions"
-            case .project: "Projects"
-            case .session: "Sessions"
-            case .skill: "Skills"
-            case .server: "MCP servers"
-            case .agent: "Agents"
+            case .destination: HerdwayL10n.string("Go to")
+            case .command: HerdwayL10n.string("Actions")
+            case .project: HerdwayL10n.string("Projects")
+            case .session: HerdwayL10n.string("Sessions")
+            case .skill: HerdwayL10n.string("Skills")
+            case .server: HerdwayL10n.string("MCP servers")
+            case .agent: HerdwayL10n.string("Agents")
             }
         }
 

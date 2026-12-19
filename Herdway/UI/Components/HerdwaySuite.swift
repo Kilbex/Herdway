@@ -20,10 +20,10 @@ enum HerdwayProject: String, CaseIterable, Identifiable, Hashable, Sendable {
 
     var summary: String {
         switch self {
-        case .herdway: "See what your agents are working on."
-        case .mcpTare: "Check MCP servers and estimate tool tokens."
-        case .quotaPier: "Track usage limits and reset times."
-        case .memoPier: "Share project notes across agents."
+        case .herdway: HerdwayL10n.string("See what your agents are working on.")
+        case .mcpTare: HerdwayL10n.string("Check MCP servers and estimate tool tokens.")
+        case .quotaPier: HerdwayL10n.string("Track usage limits and reset times.")
+        case .memoPier: HerdwayL10n.string("Share project notes across agents.")
         }
     }
 
@@ -106,9 +106,9 @@ enum HerdwayArtwork: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .welcome: "Harbour"
-        case .projects: "Projects"
-        case .inspect: "Inspect"
+        case .welcome: HerdwayL10n.string("Harbour")
+        case .projects: HerdwayL10n.string("Projects")
+        case .inspect: HerdwayL10n.string("Inspect")
         }
     }
 
@@ -152,10 +152,10 @@ struct HerdwayRangeHeader: View {
         VStack(alignment: .leading, spacing: 7) {
             HerdwayMark(size: 36)
                 .padding(.bottom, 4)
-            Text(title)
+            Text(HerdwayL10n.string(title))
                 .font(.herdwayPageTitle)
                 .foregroundStyle(.primary)
-            Text(subtitle)
+            Text(HerdwayL10n.string(subtitle))
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -194,12 +194,12 @@ struct SuiteBadge: View {
     private var detail: String? {
         guard let suffix, !suffix.isEmpty else { return nil }
         switch suffix {
-        case "SERVER CALIBRATION & HEALTH": return "Server checks"
-        case "EXPLICIT CHECK REVIEW": return "Review server check"
-        case "RUNWAY": return "Usage pace"
+        case "SERVER CALIBRATION & HEALTH": return HerdwayL10n.string("Server checks")
+        case "EXPLICIT CHECK REVIEW": return HerdwayL10n.string("Review server check")
+        case "RUNWAY": return HerdwayL10n.string("Usage pace")
         default:
-            guard suffix == suffix.uppercased() else { return suffix }
-            return String(suffix.prefix(1)) + suffix.dropFirst().lowercased()
+            guard suffix == suffix.uppercased() else { return HerdwayL10n.string(suffix) }
+            return HerdwayL10n.string(String(suffix.prefix(1)) + suffix.dropFirst().lowercased())
         }
     }
 
@@ -230,7 +230,7 @@ struct SuiteDirectory: View {
 
     private var version: String {
         let stamp = BuildStamp.current
-        let base = "Version \(stamp.version) · Build \(stamp.buildText)"
+        let base = HerdwayL10n.format("Version %@ · Build %@", stamp.version, stamp.buildText)
         return stamp.revision.map { "\(base) · \($0)" } ?? base
     }
 
@@ -288,7 +288,7 @@ struct SuiteDirectory: View {
 
     private func liveMetric(for project: HerdwayProject) -> String {
         if model.isScanBusy && !model.hasLanded(project == .quotaPier ? .quota : .inventory) {
-            return "Scanning…"
+            return HerdwayL10n.string("Scanning…")
         }
         return switch project {
         case .herdway:
@@ -296,7 +296,7 @@ struct SuiteDirectory: View {
         case .mcpTare:
             Format.count(model.inventory.mcpServers.count, "server")
         case .quotaPier:
-            model.quota.windows.isEmpty ? "No readings" : Format.count(model.quota.windows.count, "window")
+            model.quota.windows.isEmpty ? HerdwayL10n.string("No readings") : Format.count(model.quota.windows.count, "window")
         case .memoPier:
             Format.count(model.inventory.projects.filter(\.exists).count, "project")
         }
@@ -403,21 +403,21 @@ struct WorkspacePulseCard: View {
 
     nonisolated static func destination(waiting: Int = 0, needYou: Int, projects: Int,
                                         hasSetup: Bool) -> (title: String, section: SidebarSection) {
-        if waiting > 0 { return ("See who is waiting", .runtime) }
-        if needYou > 0 { return ("Open \(SidebarSection.doctor.title)", .doctor) }
-        if projects > 0 { return ("Explore projects", .projects) }
-        if hasSetup { return ("Explore your setup", .inventory) }
-        return ("See supported agents", .agents)
+        if waiting > 0 { return (HerdwayL10n.string("See who is waiting"), .runtime) }
+        if needYou > 0 { return (HerdwayL10n.format("Open %@", SidebarSection.doctor.title), .doctor) }
+        if projects > 0 { return (HerdwayL10n.string("Explore projects"), .projects) }
+        if hasSetup { return (HerdwayL10n.string("Explore your setup"), .inventory) }
+        return (HerdwayL10n.string("See supported agents"), .agents)
     }
 
     nonisolated static func line(scanning: String?, attention: Int?, live: Int?,
                                  waiting: [String] = [], whatsNew: Bool = false) -> String {
-        if let scanning { return scanning.isEmpty ? "Reading your agents' records…" : scanning }
+        if let scanning { return scanning.isEmpty ? HerdwayL10n.string("Reading your agents' records…") : HerdwayL10n.string(scanning) }
         if let headline = LiveStateCopy.headline(waiting: waiting) { return headline + "." }
         if whatsNew { return WhatsNew.companionLine }
         if let attention, attention > 0 { return OverviewGreeting.needsYouPhrase(attention) + "." }
-        if let live, live > 0 { return "Watching \(Format.count(live, "live session"))." }
-        return "All quiet. Workspace ready."
+        if let live, live > 0 { return HerdwayL10n.format("Watching %@.", Format.count(live, "live session")) }
+        return HerdwayL10n.string("All quiet. Workspace ready.")
     }
 
     nonisolated static func artwork(scanning: Bool, attention: Int?, waiting: Int = 0,

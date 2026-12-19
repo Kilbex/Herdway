@@ -12,6 +12,8 @@ struct RuntimeView: View {
         case waiting = "Waiting for you"
         case working = "Working"
 
+        var title: String { HerdwayL10n.string(rawValue) }
+
         func includes(_ family: LiveFamily) -> Bool {
             switch self {
             case .all: true
@@ -76,10 +78,10 @@ struct RuntimeView: View {
     }
 
     private var sampleDescription: String {
-        guard let sampledAt = runtime.sampledAt else { return "Checking for running agents…" }
+        guard let sampledAt = runtime.sampledAt else { return HerdwayL10n.string("Checking for running agents…") }
         let interval = ProcessMonitor.periodicInterval(preferred: model.preferences.runtimeSampleInterval,
                                                        hasAgentProcesses: !runtime.processes.isEmpty)
-        return "Updated \(Format.relative(sampledAt)) · Every \(Int(interval)) s"
+        return HerdwayL10n.format("Updated %@ · Every %lld s", Format.relative(sampledAt), Int(interval))
     }
 
     @ViewBuilder
@@ -103,7 +105,7 @@ struct RuntimeView: View {
                 HStack(spacing: 12) {
                     Picker("Session status", selection: $scope) {
                         ForEach(SessionScope.allCases, id: \.self) { option in
-                            Text(option.rawValue).tag(option)
+                            Text(option.title).tag(option)
                         }
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()

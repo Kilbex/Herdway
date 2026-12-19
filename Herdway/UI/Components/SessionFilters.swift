@@ -16,20 +16,20 @@ enum SessionColumn: String, ChoosableColumn {
 
     var title: String {
         switch self {
-        case .title: "Title"
-        case .project: "Project"
-        case .agent: "Agent"
-        case .started: "Started"
-        case .duration: "Duration"
-        case .ended: "Ended"
-        case .files: "Files"
-        case .turns: "Turns"
-        case .tokens: "Tokens"
-        case .output: "Output tokens"
-        case .contextFirst: "Context at the first turn"
-        case .contextLast: "Context at the last turn"
-        case .effort: "Effort"
-        case .cost: "Cost"
+        case .title: HerdwayL10n.string("Title")
+        case .project: HerdwayL10n.string("Project")
+        case .agent: HerdwayL10n.string("Agent")
+        case .started: HerdwayL10n.string("Started")
+        case .duration: HerdwayL10n.string("Duration")
+        case .ended: HerdwayL10n.string("Ended")
+        case .files: HerdwayL10n.string("Files")
+        case .turns: HerdwayL10n.string("Turns")
+        case .tokens: HerdwayL10n.string("Tokens")
+        case .output: HerdwayL10n.string("Output tokens")
+        case .contextFirst: HerdwayL10n.string("Context at the first turn")
+        case .contextLast: HerdwayL10n.string("Context at the last turn")
+        case .effort: HerdwayL10n.string("Effort")
+        case .cost: HerdwayL10n.string("Cost")
         }
     }
 
@@ -97,7 +97,7 @@ struct SessionDayFilter: View {
     @State private var showing = false
 
     private var title: String {
-        day.map { ActivityCalendarCopy.shortDay($0, calendar: calendar.calendar) } ?? "Any day"
+        day.map { ActivityCalendarCopy.shortDay($0, calendar: calendar.calendar) } ?? HerdwayL10n.string("Any day")
     }
 
     var body: some View {

@@ -44,18 +44,21 @@ enum CodeIdentity {
 
         /// How to describe the signature itself, for Diagnostics.
         var label: String {
-            if isUnsigned { return "unsigned" }
-            if isAdHoc { return "ad-hoc (no certificate)" }
-            return authority ?? teamIdentifier ?? "signed"
+            if isUnsigned { return HerdwayL10n.string("unsigned") }
+            if isAdHoc { return HerdwayL10n.string("ad-hoc (no certificate)") }
+            return authority ?? teamIdentifier ?? HerdwayL10n.string("signed")
         }
 
         /// What this signature means for the folder dialogs, said in the app rather than left to be guessed.
         var folderConsentNote: String {
             guard !survivesRebuild else {
-                return "This build is signed by \(authority ?? teamIdentifier ?? "a certificate"). Its code identity is the same in every build signed the same way, so macOS keeps your answer and asks only once. It keeps one answer per app, though: opening a copy of Herdway signed some other way replaces it."
+                let signer = authority ?? teamIdentifier ?? HerdwayL10n.string("a certificate")
+                return HerdwayL10n.format("This build is signed by %@. Its code identity is the same in every build signed the same way, so macOS keeps your answer and asks only once. It keeps one answer per app, though: opening a copy of Herdway signed some other way replaces it.", signer)
             }
-            let what = isUnsigned ? "carries no signature" : "is ad-hoc signed"
-            return "This build \(what), so its code identity is the binary's own hash. macOS keeps one answer per app and checks it against that hash, so once another build of Herdway has been answered — a newer version, or one built from source — it asks for these folders again. A build signed with a certificate keeps one identity from build to build; to build Herdway that way, run `tools/signing.sh pin` once."
+            if isUnsigned {
+                return HerdwayL10n.string("This build carries no signature, so its code identity is the binary's own hash. macOS keeps one answer per app and checks it against that hash, so once another build of Herdway has been answered — a newer version, or one built from source — it asks for these folders again. A build signed with a certificate keeps one identity from build to build; to build Herdway that way, run `tools/signing.sh pin` once.")
+            }
+            return HerdwayL10n.string("This build is ad-hoc signed, so its code identity is the binary's own hash. macOS keeps one answer per app and checks it against that hash, so once another build of Herdway has been answered — a newer version, or one built from source — it asks for these folders again. A build signed with a certificate keeps one identity from build to build; to build Herdway that way, run `tools/signing.sh pin` once.")
         }
     }
 

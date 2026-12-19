@@ -59,20 +59,22 @@ struct QuickStartCard: View {
     }
 
     private func entry(_ title: String, detail: String, section: SidebarSection) -> some View {
-        Button {
+        let localizedTitle = HerdwayL10n.string(title)
+        let localizedDetail = HerdwayL10n.string(detail)
+        return Button {
             model.navigate(to: NavDestination(section: section, agentsTab: section == .agents ? .installed : nil))
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: section.symbol)
                     .foregroundStyle(HerdwayTheme.accentText)
                     .frame(width: 16)
-                Text(title).font(.body.weight(.medium))
+                Text(localizedTitle).font(.body.weight(.medium))
             }
             .padding(.horizontal, 8).padding(.vertical, 7)
         }
         .buttonStyle(CardButtonStyle(radius: Metrics.controlRadius))
-        .accessibilityLabel(title)
-        .accessibilityHint(detail)
-        .help(detail)
+        .accessibilityLabel(localizedTitle)
+        .accessibilityHint(localizedDetail)
+        .help(localizedDetail)
     }
 }

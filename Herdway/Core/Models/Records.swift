@@ -7,12 +7,12 @@ enum ConfigScope: String, Codable, Sendable, Hashable, CaseIterable {
 
     var displayName: String {
         switch self {
-        case .user: "User"
-        case .project: "Project"
-        case .plugin: "Plugin"
-        case .shared: "Shared (~/.agents)"
-        case .system: "Bundled"
-        case .enterprise: "Managed"
+        case .user: HerdwayL10n.string("User")
+        case .project: HerdwayL10n.string("Project")
+        case .plugin: HerdwayL10n.string("Plugin")
+        case .shared: HerdwayL10n.string("Shared (~/.agents)")
+        case .system: HerdwayL10n.string("Bundled")
+        case .enterprise: HerdwayL10n.string("Managed")
         }
     }
 }
@@ -1423,19 +1423,19 @@ enum FindingSeverity: String, Codable, Sendable, Comparable, CaseIterable {
     case info, low, medium, high, critical
     private var rank: Int { switch self { case .info: 0; case .low: 1; case .medium: 2; case .high: 3; case .critical: 4 } }
     static func < (a: FindingSeverity, b: FindingSeverity) -> Bool { a.rank < b.rank }
-    var label: String { rawValue.capitalized }
+    var label: String { HerdwayL10n.string(rawValue.capitalized) }
 }
 
 enum FindingCategory: String, Codable, Sendable, CaseIterable {
     case context, performance, disk, hygiene, config, security
     var label: String {
         switch self {
-        case .context: "Context budget"
-        case .performance: "Performance"
-        case .disk: "Disk"
-        case .hygiene: "Hygiene"
-        case .config: "Configuration"
-        case .security: "Security"
+        case .context: HerdwayL10n.string("Context budget")
+        case .performance: HerdwayL10n.string("Performance")
+        case .disk: HerdwayL10n.string("Disk")
+        case .hygiene: HerdwayL10n.string("Hygiene")
+        case .config: HerdwayL10n.string("Configuration")
+        case .security: HerdwayL10n.string("Security")
         }
     }
     var symbol: String {

@@ -16,9 +16,9 @@ enum FindingBucket: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .needsYou: "Need you"
-        case .whenYouHaveTime: "When you have time"
-        case .forAwareness: "For awareness"
+        case .needsYou: HerdwayL10n.string("Need you")
+        case .whenYouHaveTime: HerdwayL10n.string("When you have time")
+        case .forAwareness: HerdwayL10n.string("For awareness")
         }
     }
 
@@ -32,18 +32,21 @@ enum FindingBucket: String, CaseIterable, Sendable {
 
     var detail: String {
         switch self {
-        case .needsYou: "High-priority findings you have not reviewed. This is the number on the badge."
-        case .whenYouHaveTime: "Medium and low findings you have not reviewed. Worth a look, not urgent."
-        case .forAwareness: "Observations that explain a limit or carry no action. They never count on the badge."
+        case .needsYou: HerdwayL10n.string("High-priority findings you have not reviewed. This is the number on the badge.")
+        case .whenYouHaveTime: HerdwayL10n.string("Medium and low findings you have not reviewed. Worth a look, not urgent.")
+        case .forAwareness: HerdwayL10n.string("Observations that explain a limit or carry no action. They never count on the badge.")
         }
     }
 
     /// "6 need you", "1 needs you", "24 when you have time", "16 for awareness".
     func phrase(_ count: Int) -> String {
         switch self {
-        case .needsYou: "\(count) \(count == 1 ? "needs" : "need") you"
-        case .whenYouHaveTime: "\(count) when you have time"
-        case .forAwareness: "\(count) for awareness"
+        case .needsYou:
+            count == 1 ? HerdwayL10n.string("1 needs you") : HerdwayL10n.format("%lld need you", count)
+        case .whenYouHaveTime:
+            HerdwayL10n.format("%lld when you have time", count)
+        case .forAwareness:
+            HerdwayL10n.format("%lld for awareness", count)
         }
     }
 

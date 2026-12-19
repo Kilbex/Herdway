@@ -1,0 +1,324 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        }
+      }
+    },
+    "CFBundleName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway"
+          }
+        }
+      }
+    },
+    "NSDesktopFolderUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway listet die Coding-Agent-Projekte auf, die Ihre Agenten bereits auf dem Schreibtisch geöffnet haben, und liest deren Skill-, Anweisungs- und MCP-Dateien zur Inventarisierung. Es werden dort keine Daten geschrieben, solange Sie keine Korrektur auslösen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway lists the coding-agent projects your agents have already opened on your Desktop and reads their skill, instruction and MCP files so it can inventory them. It writes nothing there unless you press a fix button."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway enumera los proyectos de agentes de programación que tus agentes ya abrieron en el Escritorio y lee sus archivos de habilidades, instrucciones y MCP para inventariarlos. No escribe nada allí a menos que pulses un botón de corrección."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway répertorie les projets d’agents de code déjà ouverts par vos agents sur le Bureau et lit leurs fichiers de compétences, d’instructions et MCP afin de les inventorier. Il n’y écrit rien tant que vous n’appuyez pas sur un bouton de correction."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway はエージェントがデスクトップ上で開いたコーディングプロジェクトを一覧表示し、スキル・指示・MCP ファイルを読み取ってインベントリ化します。修正ボタンを押さない限り書き込みは行いません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway는 에이전트가 데스크탑에서 이미 연 코딩 프로젝트를 나열하고 스킬, 지침 및 MCP 파일을 읽어 목록을 구성합니다. 수정 버튼을 누르지 않는 한 해당 위치에 아무것도 쓰지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway 会列出你的编程智能体已在桌面上打开的项目，并读取其中的技能、指令与 MCP 配置文件以建立清单。除非你点击修复按钮，否则绝不会向其中写入任何内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway 會列出你的程式設計代理程式已在桌面上開啟的專案，並讀取其中的技能、指示與 MCP 設定檔以建立清單。除非你點擊修復按鈕，否則絕不會向其中寫入任何內容。"
+          }
+        }
+      }
+    },
+    "NSDocumentsFolderUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway listet die Coding-Agent-Projekte auf, die Ihre Agenten bereits im Ordner „Dokumente“ geöffnet haben, und liest deren Skill-, Anweisungs- und MCP-Dateien zur Inventarisierung. Es werden dort keine Daten geschrieben, solange Sie keine Korrektur auslösen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway lists the coding-agent projects your agents have already opened in your Documents folder and reads their skill, instruction and MCP files so it can inventory them. It writes nothing there unless you press a fix button."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway enumera los proyectos de agentes de programación que tus agentes ya abrieron en tu carpeta Documentos y lee sus archivos de habilidades, instrucciones y MCP para inventariarlos. No escribe nada allí a menos que pulses un botón de corrección."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway répertorie les projets d’agents de code déjà ouverts par vos agents dans votre dossier Documents et lit leurs fichiers de compétences, d’instructions et MCP afin de les inventorier. Il n’y écrit rien tant que vous n’appuyez pas sur un bouton de correction."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway はエージェントが書類フォルダ内で開いたコーディングプロジェクトを一覧表示し、スキル・指示・MCP ファイルを読み取ってインベントリ化します。修正ボタンを押さない限り書き込みは行いません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway는 에이전트가 문서 폴더에서 이미 연 코딩 프로젝트를 나열하고 스킬, 지침 및 MCP 파일을 읽어 목록을 구성합니다. 수정 버튼을 누르지 않는 한 해당 위치에 아무것도 쓰지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway 会列出你的编程智能体已在“文稿”文件夹中打开的项目，并读取其中的技能、指令与 MCP 配置文件以建立清单。除非你点击修复按钮，否则绝不会向其中写入任何内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway 會列出你的程式設計代理程式已在「文件」資料夾中開啟的專案，並讀取其中的技能、指示與 MCP 設定檔以建立清單。除非你點擊修復按鈕，否則絕不會向其中寫入任何內容。"
+          }
+        }
+      }
+    },
+    "NSDownloadsFolderUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway listet die Coding-Agent-Projekte auf, die Ihre Agenten bereits im Ordner „Downloads“ geöffnet haben, und liest deren Skill-, Anweisungs- und MCP-Dateien zur Inventarisierung. Es werden dort keine Daten geschrieben, solange Sie keine Korrektur auslösen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway lists the coding-agent projects your agents have already opened in your Downloads folder and reads their skill, instruction and MCP files so it can inventory them. It writes nothing there unless you press a fix button."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway enumera los proyectos de agentes de programación que tus agentes ya abrieron en tu carpeta Descargas y lee sus archivos de habilidades, instrucciones y MCP para inventariarlos. No escribe nada allí a menos que pulses un botón de corrección."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway répertorie les projets d’agents de code déjà ouverts par vos agents dans votre dossier Téléchargements et lit leurs fichiers de compétences, d’instructions et MCP afin de les inventorier. Il n’y écrit rien tant que vous n’appuyez pas sur un bouton de correction."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway はエージェントがダウンロードフォルダ内で開いたコーディングプロジェクトを一覧表示し、スキル・指示・MCP ファイルを読み取ってインベントリ化します。修正ボタンを押さない限り書き込みは行いません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway는 에이전트가 다운로드 폴더에서 이미 연 코딩 프로젝트를 나열하고 스킬, 지침 및 MCP 파일을 읽어 목록을 구성합니다. 수정 버튼을 누르지 않는 한 해당 위치에 아무것도 쓰지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway 会列出你的编程智能体已在“下载”文件夹中打开的项目，并读取其中的技能、指令与 MCP 配置文件以建立清单。除非你点击修复按钮，否则绝不会向其中写入任何内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herdway 會列出你的程式設計代理程式已在「下載」資料夾中開啟的專案，並讀取其中的技能、指示與 MCP 設定檔以建立清單。除非你點擊修復按鈕，否則絕不會向其中寫入任何內容。"
+          }
+        }
+      }
+    },
+    "NSHumanReadableCopyright" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© 2026 Maya Bennett. Rein lokal; keine Telemetrie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© 2026 Maya Bennett. Local-only; no telemetry."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© 2026 Maya Bennett. Solo local; sin telemetría."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© 2026 Maya Bennett. 100 % local ; aucune télémétrie."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© 2026 Maya Bennett. 完全ローカル動作・テレメトリなし。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© 2026 Maya Bennett. 완전 로컬 동작; 텔레메트리 없음."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© 2026 Maya Bennett。纯本地运行，无遥测。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "© 2026 Maya Bennett。純本機運作，無遙測。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

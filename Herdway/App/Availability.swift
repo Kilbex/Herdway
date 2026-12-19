@@ -8,8 +8,8 @@ struct HerdwayAvailability {
     static let intervalsKey = "herdway.availability.closedIntervals"
     static let loginChoiceKey = "herdway.availability.loginChoice"
     static let autoLoginKey = "herdway.availability.autoLogin"
-    static let blockedNoticesLine = "macOS is not letting Herdway show notices"
-    static let autoLoginLine = "Herdway now opens at login, because work notes are written only while it runs."
+    static var blockedNoticesLine: String { HerdwayL10n.string("macOS is not letting Herdway show notices") }
+    static var autoLoginLine: String { HerdwayL10n.string("Herdway now opens at login, because work notes are written only while it runs.") }
 
     enum ExitCause: String, Codable {
         case ownerQuit = "owner_quit"
@@ -38,20 +38,23 @@ struct HerdwayAvailability {
             if let cause {
                 let lead: String
                 switch cause {
-                case .ownerQuit: lead = "You quit Herdway"
-                case .unexpected: lead = "Herdway stopped unexpectedly"
-                case .install: lead = "Herdway closed for installation"
-                case .tooling: lead = "A development tool closed Herdway"
-                case .system: lead = "macOS closed Herdway"
-                case .other: lead = "Herdway closed"
+                case .ownerQuit: lead = HerdwayL10n.string("You quit Herdway")
+                case .unexpected: lead = HerdwayL10n.string("Herdway stopped unexpectedly")
+                case .install: lead = HerdwayL10n.string("Herdway closed for installation")
+                case .tooling: lead = HerdwayL10n.string("A development tool closed Herdway")
+                case .system: lead = HerdwayL10n.string("macOS closed Herdway")
+                case .other: lead = HerdwayL10n.string("Herdway closed")
                 }
                 // With notes off no note exists to be late.
                 let turns = notes == false
-                    ? (count == 1 ? "1 turn finished without a notice." : "\(count) turns finished without a notice.")
-                    : (count == 1 ? "1 turn finished without a notice and its note was written late." : "\(count) turns finished without a notice and their notes were written late.")
-                return "\(lead) at \(from). It stayed closed until \(to); \(turns)"
+                    ? (count == 1 ? HerdwayL10n.string("1 turn finished without a notice.") : HerdwayL10n.format("%lld turns finished without a notice.", count))
+                    : (count == 1 ? HerdwayL10n.string("1 turn finished without a notice and its note was written late.") : HerdwayL10n.format("%lld turns finished without a notice and their notes were written late.", count))
+                return HerdwayL10n.format("%@ at %@. It stayed closed until %@; %@", lead, from, to, turns)
             }
-            return "Herdway was closed from \(from) to \(to). \(count) \(count == 1 ? "turn finished" : "turns finished") without a notice."
+            if count == 1 {
+                return HerdwayL10n.format("Herdway was closed from %@ to %@. 1 turn finished without a notice.", from, to)
+            }
+            return HerdwayL10n.format("Herdway was closed from %@ to %@. %lld turns finished without a notice.", from, to, count)
         }
     }
 
