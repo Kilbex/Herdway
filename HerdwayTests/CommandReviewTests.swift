@@ -94,6 +94,12 @@ import Testing
         #expect(both?.targets.map(\.place) == [.insideProject])
     }
 
+    @Test func replacingNestedScopesKeepsOnlyTheSharedFolder() {
+        let line = "(cd /tmp && (cd \(project) && (rm -rf a)); ( (rm -rf b) )); rm -rf c"
+        #expect(places(line) == [.insideProject, .temporary, .insideProject])
+        #expect(places("f() { cd /tmp; case x in x) rm -rf a ;; esac; }; rm -rf b") == [.temporary, .insideProject])
+    }
+
     /// An unquoted heredoc is expanded as it is read, so a substitution in it runs; a quoted one is text (POSIX 2.7.4,
     /// review, 2026-10-18).
     @Test func aSubstitutionInAnUnquotedHeredocRuns() {

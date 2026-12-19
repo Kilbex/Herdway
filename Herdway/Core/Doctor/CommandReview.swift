@@ -348,10 +348,9 @@ enum CommandReview {
         var joins: [String] = []
         /// `$(…)`, backtick and `<(…)` bodies, in the order met. Each runs.
         var substitutions: [String] = []
-        /// The `( … )` subshells each command is inside, outermost first, beside `commands`, each by the order it opened
-        /// in: a `cd` inside one ends with it. A depth alone could not tell `(a); (b)` from `(a; b)`, so the second of two
-        /// subshells side by side ran in the folder the first had `cd`'d to.
-        var subshells: [[Int]] = []
+        /// For each command, how many scopes stayed open since the previous command and how many are open now.
+        /// This distinguishes `(a); (b)` from `(a; b)` without copying the entire stack for every command.
+        var scopes: [(shared: Int, depth: Int)] = []
         /// Declared shell functions can change their caller's directory. Their bodies are reviewed in a
         /// separate scope; a later invocation makes the caller's directory unknown.
         var functions: Set<String> = []
@@ -373,10 +372,10 @@ enum CommandReview {
         var reservedPrefix = true
         /// The operator in front of `current`.
         var pendingJoin = ""
-        /// Subshells open at the reading point, outermost first, and how many have opened so far.
-        var openSubshells: [Int] = []
-        var subshellsOpened = 0
-        var functionScopes: Set<Int> = []
+        enum Scope { case subshell, function }
+        var openScopes: [Scope] = []
+        /// The lowest depth reached since the previous command, even if new scopes have since opened.
+        var sharedDepth = 0
         var awaitingFunctionBody = false
         var braces: [Bool] = [] // true only for a function body, whose cwd ends with the declaration
         /// Heredocs announced on this line, read after its newline: delimiter, `<<-`, which command reads it, and whether
@@ -438,11 +437,12 @@ enum CommandReview {
                     }
                     i += 1
                     end(join: String(c))
-                    if c == "(" { awaitingFunctionBody = false }
-                    if c == "(" { subshellsOpened += 1; openSubshells.append(subshellsOpened) }
-                    else if let scope = openSubshells.last, !functionScopes.contains(scope) {
+                    if c == "(" {
+                        awaitingFunctionBody = false
+                        openScopes.append(.subshell)
+                    } else if openScopes.last == .subshell {
                         // A case pattern's `)` must not close a function's brace-delimited scope.
-                        _ = openSubshells.popLast()
+                        closeScope()
                     }
                     continue
                 }
@@ -470,15 +470,13 @@ enum CommandReview {
                     braces.append(awaitingFunctionBody)
                     if awaitingFunctionBody {
                         end(join: "{")
-                        subshellsOpened += 1
-                        openSubshells.append(subshellsOpened)
-                        functionScopes.insert(subshellsOpened)
+                        openScopes.append(.function)
                         awaitingFunctionBody = false
                         continue
                     }
                 } else if word.raw == "}", current.words.isEmpty, let isFunction = braces.popLast(), isFunction {
                     end(join: "}")
-                    if let scope = openSubshells.popLast() { functionScopes.remove(scope) }
+                    closeScope()
                     continue
                 }
                 // `2>`, `1>>`: a number written against a redirection is its descriptor, not a word.
@@ -490,6 +488,11 @@ enum CommandReview {
             }
             end(join: "")
             return script
+        }
+
+        mutating func closeScope() {
+            _ = openScopes.popLast()
+            sharedDepth = min(sharedDepth, openScopes.count)
         }
 
         /// Ends the command being read, if any, at `join`.
@@ -507,7 +510,8 @@ enum CommandReview {
             if !current.isEmpty {
                 script.commands.append(current)
                 script.joins.append(pendingJoin)
-                script.subshells.append(openSubshells)
+                script.scopes.append((sharedDepth, openScopes.count))
+                sharedDepth = openScopes.count
                 current = SimpleCommand()
                 reservedPrefix = true
                 pendingJoin = join
@@ -891,15 +895,11 @@ enum CommandReview {
             // A subshell's `cd` ends with it: in `(cd /tmp && rm -rf x); rm -rf build` the second delete is the project's
             // (found by the independent review).
             // So does a sibling's: in `(cd /tmp && make); (rm -rf build)` the second subshell starts in the project too.
-            var entered: [(subshell: Int, cwd: String?)] = []
+            var savedFolders: [String?] = []
             for (index, command) in script.commands.enumerated() {
-                // Named apart from `depth`, the substitution nesting this call counts toward `depthLimit`: shadowing it
-                // here let a nested substitution recurse without end.
-                let inside = index < script.subshells.count ? script.subshells[index] : []
-                var shared = 0
-                while shared < entered.count, shared < inside.count, entered[shared].subshell == inside[shared] { shared += 1 }
-                while entered.count > shared { cwd = entered.removeLast().cwd }
-                for subshell in inside[shared...] { entered.append((subshell, cwd)) }
+                let scopes = script.scopes[index]
+                while savedFolders.count > scopes.shared { cwd = savedFolders.removeLast() }
+                while savedFolders.count < scopes.depth { savedFolders.append(cwd) }
                 if script.joins[index] == "|" { pipeline.append(command) } else { review(pipeline: pipeline, depth: depth, script); pipeline = [command] }
                 for inner in command.substitutions where inner < script.substitutions.count && ran.insert(inner).inserted {
                     run(script.substitutions[inner], cwd: cwd, depth: depth + 1)
