@@ -9,6 +9,8 @@ Herdway is a native macOS app for **Claude Code, Codex, Antigravity, Cursor, Ope
 ![macOS 14.5 or later](https://img.shields.io/badge/macOS-14.5%2B-252936)
 ![Swift 6](https://img.shields.io/badge/Swift-6-e6532c)
 
+English · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
+
 [Build on your Mac](#build-on-your-mac) · [Try a handoff](#try-a-handoff) · [Explore the app](#explore-the-app) · [Privacy](#privacy-and-permissions) · [Command-line tools](#command-line-tools)
 
 <picture>
@@ -109,6 +111,10 @@ Each package also works independently of the app and includes an offline demo.
 | [MemoPier](https://github.com/Kilbex/MemoPier) | `memopier demo` shows a decision and a handoff moving between three agents. | `MemoPierKit` |
 | [MCPTare](https://github.com/Kilbex/MCPTare) | `mcptare demo` compares tool counts, startup times and estimated schema tokens. | `MCPTareKit` |
 | [QuotaPier](https://github.com/Kilbex/QuotaPier) | `quotapier demo --compact` previews a one-line quota display for your terminal. | `QuotaPierKit` |
+
+## Localization
+
+Herdway supports **English (`en`), Simplified Chinese (`zh-Hans`), Traditional Chinese (`zh-Hant`), Japanese (`ja`), Korean (`ko`), Spanish (`es`), French (`fr`), and German (`de`)**. By default Herdway follows macOS language preferences (or `HERDWAY_LANG`). You can switch languages anytime in **Settings → General → Workspace → Language**, which also synchronizes display labels from `MCPTareKit`, `QuotaPierKit`, and `MemoPierKit`. Translations live in standard Apple String Catalogs at [Herdway/Resources/Localizable.xcstrings](Herdway/Resources/Localizable.xcstrings) and [Herdway/Resources/InfoPlist.xcstrings](Herdway/Resources/InfoPlist.xcstrings); validate them with `python3 tools/sync-l10n.py --check`.
 
 ## Contributing
 
