@@ -2,6 +2,7 @@ import Foundation
 import SQLite3
 import SwiftUI
 import AppKit
+import CoreML
 import Vision
 import Testing
 @testable import Herdway
@@ -413,6 +414,11 @@ struct AntigravityRoadmapTests {
                 let words = VNRecognizeTextRequest()
                 words.recognitionLevel = .accurate
                 words.usesLanguageCorrection = false
+                // The virtual macOS runner has no Neural Engine. Keep the same
+                // pixel-level privacy checks on the CPU in both appearances.
+                for case .cpu(let cpu) in try words.supportedComputeStageDevices[.main] ?? [] {
+                    words.setComputeDevice(.cpu(cpu), for: .main)
+                }
                 let pixels = try #require(rep.cgImage)
                 try VNImageRequestHandler(cgImage: pixels, options: [:]).perform([words])
                 let visible = (words.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")

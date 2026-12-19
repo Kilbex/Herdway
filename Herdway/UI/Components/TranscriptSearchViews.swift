@@ -285,12 +285,18 @@ enum TranscriptSearchCopy {
         "searched \(counted(s.searched, "transcript")) (\(Format.bytes(s.searchedBytes)))"
     }
 
+    // The reader can finish before SessionListPresentation publishes the last batch of findings.
+    // Report the progress in the displayed summary until its final counts arrive.
+    private static func displayPhase(_ s: TranscriptSearch.Summary, _ phase: TranscriptSearchController.Phase) -> TranscriptSearchController.Phase {
+        phase == .finished && s.pending > 0 ? .scanning : phase
+    }
+
     /// The first thing the strip says once a search has ended.
     ///
     /// With no match, "nothing mentions it" is only said when everything listed was read. Otherwise the sentence
     /// is about what was read: the words may be in a database-backed session, an unreadable file or a hidden run.
     static func headline(_ s: TranscriptSearch.Summary, query: TranscriptSearch.Query, phase: TranscriptSearchController.Phase) -> String {
-        switch phase {
+        switch displayPhase(s, phase) {
         case .idle: return ""
         case .scanning:
             return progress(s) + (matches(s).map { " · \($0) so far" } ?? "")
@@ -308,7 +314,7 @@ enum TranscriptSearchCopy {
 
     /// What follows the headline: how much was read, and — in the caution tone — what was not.
     static func coverageTail(_ s: TranscriptSearch.Summary, phase: TranscriptSearchController.Phase) -> String? {
-        guard phase == .finished, s.searched > 0 else { return nil }
+        guard displayPhase(s, phase) == .finished, s.searched > 0 else { return nil }
         // The careful no-match sentence already carries the count.
         if s.sessionsMatched == 0, !s.coveredEverything { return nil }
         return coverage(s)
@@ -316,7 +322,7 @@ enum TranscriptSearchCopy {
 
     /// "12 not searched", "1,388 spawned runs hidden" — nil when a finished search read everything listed.
     static func gaps(_ s: TranscriptSearch.Summary, phase: TranscriptSearchController.Phase) -> String? {
-        guard phase == .finished || phase == .stopped else { return nil }
+        guard displayPhase(s, phase) == .finished || phase == .stopped else { return nil }
         var parts: [String] = []
         let unread = s.notSearched + (phase == .stopped ? s.pending : 0)
         if unread > 0 { parts.append("\(unread.formatted()) not searched") }
@@ -328,7 +334,7 @@ enum TranscriptSearchCopy {
 
     /// Under the headline where the table would be, when the search has no row to list.
     static func emptyDetail(_ s: TranscriptSearch.Summary, query: TranscriptSearch.Query, phase: TranscriptSearchController.Phase) -> String {
-        switch phase {
+        switch displayPhase(s, phase) {
         case .idle: return ""
         case .scanning: return "Sessions appear here as passages are found."
         case .stopped, .finished:

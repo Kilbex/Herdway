@@ -46,8 +46,11 @@ struct MemoryWorkflowTests {
     }
     func gitRepository(_ repo: URL) throws {
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        #expect(try Run.command("/usr/bin/git", ["init", "-q", repo.path]).status == 0)
-        #expect(try Run.command("/usr/bin/git", ["-C", repo.path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "fixture"]).status == 0)
+        // Starting the developer tools on a busy runner can exceed the app's three-second deadline.
+        let setupTimeout: Double = 15
+        try #require(try Run.command("/usr/bin/git", ["init", "-q", repo.path], timeout: setupTimeout).status == 0)
+        try #require(try Run.command("/usr/bin/git", ["-C", repo.path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                                                     "commit", "--allow-empty", "-qm", "fixture"], timeout: setupTimeout).status == 0)
     }
     func record(_ id: String, path: String, agent: AgentKind = .codex, surface: MemoryHostSurface = .codexTerminal, at: Date = Date()) -> SessionRecord {
         var record = MemoryActivityTests().session(id, agent: agent, at: at)

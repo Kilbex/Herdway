@@ -1012,6 +1012,17 @@ private typealias Said = SaidFixtures
         #expect(TranscriptSearchCopy.coverageTail(some, phase: .scanning) == nil)
     }
 
+    @Test func aFinishedReaderDoesNotAnnounceAPartialSummaryAsFinal() {
+        let partial = summary(transcripts: 3, searched: 1, database: [.copilot: 1], pending: 2)
+        #expect(TranscriptSearchCopy.headline(partial, query: query, phase: .finished) == "Searched 1 of 3 transcripts…")
+        #expect(TranscriptSearchCopy.gaps(partial, phase: .finished) == nil)
+        #expect(TranscriptSearchCopy.emptyDetail(partial, query: query, phase: .finished)
+                == TranscriptSearchCopy.emptyDetail(partial, query: query, phase: .scanning))
+        let complete = summary(transcripts: 3, searched: 3, database: [.copilot: 1])
+        #expect(TranscriptSearchCopy.headline(complete, query: query, phase: .finished)
+                .hasPrefix("No match for “flock” in the 3 transcripts searched"))
+    }
+
     @Test func aResultStatesItsCoverage() {
         let all = summary(sessions: 7, passages: 42)
         #expect(TranscriptSearchCopy.headline(all, query: query, phase: .finished) == "42 passages in 7 sessions")
