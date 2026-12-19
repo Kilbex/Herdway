@@ -80,14 +80,30 @@ jobs:
             CODE_SIGN_IDENTITY=- \
             build
       - name: Run Debug fixture test suite (ad-hoc signed)
+        id: fixtures
         if: matrix.configuration == 'Debug'
         working-directory: Herdway
         run: |
           xcodebuild -project Herdway.xcodeproj -scheme Herdway -configuration Debug \
             -destination 'platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/DerivedData-test" \
+            -resultBundlePath "$RUNNER_TEMP/HerdwayTests.xcresult" \
             -parallel-testing-enabled NO \
             CODE_SIGN_IDENTITY=- \
             test \
             -skip-testing:HerdwayTests/SmokeTests \
             -skip-testing:HerdwayTests/BenchTests
+      - name: Annotate failed fixtures
+        if: failure() && steps.fixtures.outcome == 'failure'
+        run: |
+          bundle="$RUNNER_TEMP/HerdwayTests.xcresult"
+          [[ -d "$bundle" ]] || exit 0
+          # Only publish test identifiers and source locations. Assertion values stay in the job log.
+          xcrun xcresulttool get test-results tests --path "$bundle" |
+            jq -r '
+              .. | objects | select(.nodeType == "Test Case" and .result == "Failed")
+              | (.nodeIdentifier | gsub("[^a-zA-Z0-9_./():]"; "")) as $test
+              | .. | objects | select(.nodeType == "Failure Message") | .sourceLocation
+              | select((.filePath // "") | test("/HerdwayTests/[a-zA-Z0-9_]+\\.swift$"))
+              | "::error file=HerdwayTests/\(.filePath | split("/") | last),line=\(.lineNumber | tonumber)::\($test) failed"
+            '
