@@ -125,6 +125,55 @@ struct PrivatePathSweepTests {
         #expect(p?.localSkillCount == 1)
     }
 
+    @Test func projectCountsCombineAliasesAndExcludeGlobalAndManagedItems() throws {
+        let path = "/tmp/fixture", alias = "/private" + path, managed = "/fixture/managed"
+        var inv = Inventory()
+        inv.skills = [skill(project: alias), skill(project: path), skill(project: managed), InventoryFixture.skill("global")]
+        inv.subagents = [InventoryFixture.subAgent("review")]
+        inv.subagents[0].projectPath = path
+        inv.commands = [InventoryFixture.command(1)]
+        inv.commands[0].projectPath = alias
+        inv.hooks = [InventoryFixture.hook(0)]
+        inv.hooks[0].projectPath = path
+        inv.mcpServers = [server(project: alias), server(project: "/fixture/other")]
+        inv.instructionFiles = [instruction(path + "/CLAUDE.md", project: path)]
+        var index = SessionIndex()
+        index.managedProjectPaths = [managed]
+        let rows = assemble(inv, sessions: index)
+        #expect(rows.map(\.path) == ["/fixture/other", path])
+        let project = try #require(rows.first { $0.path == path })
+        #expect(project.localSkillCount == 2)
+        #expect(project.localAgentCount == 1)
+        #expect(project.localCommandCount == 1)
+        #expect(project.localHookCount == 1)
+        #expect(project.localMCPCount == 1)
+        #expect(project.instructionFileCount == 1)
+        #expect(rows.first?.localSkillCount == 0)
+    }
+
+    @Test func unreadableFilesKeepFirstSeenOrderAcrossNestedProjects() {
+        let root = "/fixture/app", child = root + "/lib"
+        let rules = child + "/CLAUDE.md", config = child + "/.mcp.json"
+        var inv = Inventory()
+        inv.skills = [skill(project: root)]
+        inv.instructionFiles = [instruction(rules, project: child)]
+        inv.instructionFiles[0].unreadable = true
+        inv.io.unreadable = [config, rules, config, root + "-other/CLAUDE.md"].map {
+            GuardedIO.Attempt(path: $0, seconds: 0, outcome: .failed("fixture"))
+        }
+        let rows = assemble(inv, sessions: SessionIndex())
+        #expect(rows.map(\.path) == [root, child])
+        #expect(rows.first?.unreadableFiles == [config, rules])
+        #expect(rows.last?.unreadableFiles == [rules, config])
+    }
+
+    private func assemble(_ inv: Inventory, sessions: SessionIndex) -> [ProjectRecord] {
+        let home = URL(fileURLWithPath: "/fixture")
+        return ProjectAssembler.assemble(inventory: inv, sessions: sessions, includeTemporary: true,
+            claude: ClaudeConfig(home: home, userSettingsPath: "/fixture/settings.json", userSettings: [:], state: [:]),
+            codex: CodexConfig(home: home, configPath: "/fixture/config.toml", text: ""))
+    }
+
     /// The forecast is where this cost the most: a `/private` project's preflight held the vendor baseline
     /// and nothing else — no CLAUDE.md, no skills, no MCP schemas — while the Projects view beside it listed
     /// every one of them.

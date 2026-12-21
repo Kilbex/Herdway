@@ -186,28 +186,48 @@ enum ProjectAssembler {
             .map { norm($0.projectPath) }).subtracting(associatedRoots)
         let configured = Set(codex.allProjects.map(norm))
         let trusted = Set(codex.trustedProjects.map(norm))
-        func add(_ p: String) {
-            let path = norm(p)
-            guard !path.isEmpty, !managedRoots.contains(path), map[path] == nil else { return }
+        func makeProject(_ path: String) -> ProjectRecord {
             let url = URL(fileURLWithPath: path)
-            let r = ProjectRecord(path: path, name: url.lastPathComponent.isEmpty ? path : url.lastPathComponent, exists: FS.isDirectory(url), isGitRepo: FS.exists(url.appending(path: ".git")),
-                                  agents: [:], localSkillCount: 0, localAgentCount: 0, localCommandCount: 0, localHookCount: 0, localMCPCount: 0, instructionFileCount: 0,
-                                  hasProjectMCPJson: FS.exists(url.appending(path: ".mcp.json")), lastUsed: nil)
-            map[path] = r
+            return ProjectRecord(path: path, name: url.lastPathComponent.isEmpty ? path : url.lastPathComponent,
+                                 exists: FS.isDirectory(url), isGitRepo: FS.exists(url.appending(path: ".git")),
+                                 agents: [:], localSkillCount: 0, localAgentCount: 0, localCommandCount: 0,
+                                 localHookCount: 0, localMCPCount: 0, instructionFileCount: 0,
+                                 hasProjectMCPJson: FS.exists(url.appending(path: ".mcp.json")), lastUsed: nil)
+        }
+        // Count each item as we discover its project. The dictionary creates the row and probes
+        // the filesystem only once, even when several agents use different spellings of the path.
+        func add(_ p: String?, update: (inout ProjectRecord) -> Void = { _ in }) {
+            guard let p else { return }
+            let path = map[p] == nil ? norm(p) : p
+            guard !path.isEmpty, !managedRoots.contains(path) else { return }
+            update(&map[path, default: makeProject(path)])
         }
         for p in claude.projectEntries.keys { add(p) }
         for path in associatedRoots { add(path) }
-        for s in inv.skills { if let p = s.projectPath { add(p) } }
-        for s in inv.subagents { if let p = s.projectPath { add(p) } }
-        for s in inv.commands { if let p = s.projectPath { add(p) } }
-        for s in inv.hooks { if let p = s.projectPath { add(p) } }
-        for s in inv.mcpServers { if let p = s.projectPath { add(p) } }
-        for s in inv.instructionFiles { if let p = s.projectPath { add(p) } }
+        for s in inv.skills { add(s.projectPath) { $0.localSkillCount += 1 } }
+        for s in inv.subagents { add(s.projectPath) { $0.localAgentCount += 1 } }
+        for s in inv.commands { add(s.projectPath) { $0.localCommandCount += 1 } }
+        for s in inv.hooks { add(s.projectPath) { $0.localHookCount += 1 } }
+        for s in inv.mcpServers { add(s.projectPath) { $0.localMCPCount += 1 } }
+        for file in inv.instructionFiles {
+            add(file.projectPath) { project in
+                project.instructionFileCount += 1
+                if file.unreadable { project.unreadableFiles.append(file.path) }
+            }
+        }
         let containers = Set(sessions.managedProjectPaths.compactMap(CodexProjectAssociations.splitWorkspaceContainer))
         for path in configured where map[path] == nil && !managedRoots.contains(path) {
             if trusted.contains(path), let registered = sessions.registeredCodexProjectPaths, !registered.contains(path),
                CodexProjectAssociations.isUnmappedSplitWorkspace(path, in: containers) { continue }
             add(path)
+        }
+
+        // A failed read belongs to every enclosing project, including nested ones. Look up
+        // whole folder prefixes only, without creating projects from diagnostic paths.
+        for read in inv.io.unreadable {
+            for slash in read.path.indices where read.path[slash] == "/" {
+                map[String(read.path[..<slash])]?.unreadableFiles.append(read.path)
+            }
         }
 
         // Sessions → per-agent usage
@@ -250,18 +270,10 @@ enum ProjectAssembler {
             }
             rec.agents = agents
             rec.lastUsed = agents.values.compactMap(\.lastUsed).max()
-            let belongs = { (p: String?) in Self.matches(p, project: path) }
-            rec.localSkillCount = inv.skills.filter { belongs($0.projectPath) }.count
-            rec.localAgentCount = inv.subagents.filter { belongs($0.projectPath) }.count
-            rec.localCommandCount = inv.commands.filter { belongs($0.projectPath) }.count
-            rec.localHookCount = inv.hooks.filter { belongs($0.projectPath) }.count
-            rec.localMCPCount = inv.mcpServers.filter { belongs($0.projectPath) }.count
-            rec.instructionFileCount = inv.instructionFiles.filter { belongs($0.projectPath) }.count
-            // A file an agent loads and Herdway could not read belongs on the project row: it is the one thing
-            // about this project the inventory below it cannot be trusted about.
-            rec.unreadableFiles = inv.instructionFiles.filter { belongs($0.projectPath) && $0.unreadable }.map(\.path)
-                + inv.io.unreadable.map(\.path).filter { $0.hasPrefix(path + "/") }
-            rec.unreadableFiles = Array(NSOrderedSet(array: rec.unreadableFiles).compactMap { $0 as? String })
+            if rec.unreadableFiles.count > 1 {
+                var seen = Set<String>()
+                rec.unreadableFiles = rec.unreadableFiles.filter { seen.insert($0).inserted }
+            }
             map[path] = rec
         }
         var out = Array(map.values)
