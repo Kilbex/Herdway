@@ -112,6 +112,10 @@ open build/DerivedData/Build/Products/Release/Herdway.app
 | [MCPTare](https://github.com/Kilbex/MCPTare) | `mcptare demo`는 도구 개수, 시작 시간 및 추정 스키마 토큰 수를 비교합니다. | `MCPTareKit` |
 | [QuotaPier](https://github.com/Kilbex/QuotaPier) | `quotapier demo --compact`는 터미널용 한 줄 할당량 표시를 미리 보여줍니다. | `QuotaPierKit` |
 
+## Vigla 통합 계획
+
+Herdway는 향후 업데이트에서 기능이 강화된 [Vigla](https://github.com/Kilbex/Vigla)를 통합할 예정입니다. Vigla는 여러 코딩 에이전트를 각각 독립된 Git 작업 트리에서 병렬로 실행하고 병합 전에 변경 사항을 검토합니다.
+
 ## 현지화
 
 Herdway는 **English (`en`), 简体中文 (`zh-Hans`), 繁體中文 (`zh-Hant`), 日本語 (`ja`), 한국어 (`ko`), Español (`es`), Français (`fr`), Deutsch (`de`)**를 지원합니다. 기본적으로 Herdway는 macOS 언어 설정(또는 `HERDWAY_LANG`)을 따릅니다. **Settings → General → Workspace → Language(설정 → 일반 → 작업 공간 → 언어)**에서 언제든 언어를 전환할 수 있으며, 이 설정은 `MCPTareKit`, `QuotaPierKit`, `MemoPierKit`의 표시 레이블도 함께 동기화합니다. 번역은 표준 Apple String Catalog인 [Herdway/Resources/Localizable.xcstrings](Herdway/Resources/Localizable.xcstrings)와 [Herdway/Resources/InfoPlist.xcstrings](Herdway/Resources/InfoPlist.xcstrings)에 관리되며, `python3 tools/sync-l10n.py --check`로 검증할 수 있습니다.

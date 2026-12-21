@@ -112,6 +112,10 @@ Cada paquete también funciona de forma independiente de la aplicación e incluy
 | [MCPTare](https://github.com/Kilbex/MCPTare) | `mcptare demo` compara el número de herramientas, los tiempos de inicio y los tokens estimados de esquema. | `MCPTareKit` |
 | [QuotaPier](https://github.com/Kilbex/QuotaPier) | `quotapier demo --compact` previsualiza un indicador de cuota en una línea para tu terminal. | `QuotaPierKit` |
 
+## Integración prevista con Vigla
+
+Herdway integrará una versión mejorada de [Vigla](https://github.com/Kilbex/Vigla) en una próxima actualización. Vigla ejecuta varios agentes de programación en paralelo, asigna a cada uno un árbol de trabajo de Git independiente y revisa los cambios antes de fusionarlos.
+
 ## Localización
 
 Herdway admite **English (`en`), 简体中文 (`zh-Hans`), 繁體中文 (`zh-Hant`), 日本語 (`ja`), 한국어 (`ko`), Español (`es`), Français (`fr`) y Deutsch (`de`)**. De forma predeterminada, Herdway sigue las preferencias de idioma de macOS (o `HERDWAY_LANG`). Puedes cambiar de idioma en cualquier momento desde **Ajustes → General → Espacio de trabajo → Idioma (Settings → General → Workspace → Language)**, lo que también sincroniza las etiquetas mostradas de `MCPTareKit`, `QuotaPierKit` y `MemoPierKit`. Las traducciones residen en los Apple String Catalogs estándar en [Herdway/Resources/Localizable.xcstrings](Herdway/Resources/Localizable.xcstrings) y [Herdway/Resources/InfoPlist.xcstrings](Herdway/Resources/InfoPlist.xcstrings); valídalas con `python3 tools/sync-l10n.py --check`.
