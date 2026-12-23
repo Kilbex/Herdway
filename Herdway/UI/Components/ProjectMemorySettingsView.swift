@@ -1,4 +1,5 @@
 import MemoPierKit
+import MemoPierWire
 import SwiftUI
 
 struct ProjectMemorySettingsView: View {
@@ -71,10 +72,15 @@ struct ProjectMemorySettingsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Toggle("Follow Claude's note folders", isOn: $following)
                             .font(.herdwaySectionTitle)
+                            .disabled(folders.isEmpty && !following)
                         Text("Herdway imports new and changed notes for recall. Your edits and start-up approvals are kept.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        if !folders.isEmpty {
+                        if folders.isEmpty {
+                            Text("No Claude note folders found for this project.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
                             VStack(alignment: .leading, spacing: 8) {
                                 ForEach(folders) { folder in
                                     Toggle("\(folder.entries) notes · \(folder.available == false ? "Unavailable · " : "")\(FS.abbreviate(folder.path))",
@@ -84,6 +90,11 @@ struct ProjectMemorySettingsView: View {
                                 }
                             }
                             .herdwayWell(radius: Metrics.tileRadius, padding: 10)
+                            if following && selectedFolders.isEmpty {
+                                Text("Select at least one note folder to save.")
+                                    .font(.caption)
+                                    .foregroundStyle(.caution)
+                            }
                         }
                     }
                     .herdwayCard(radius: Metrics.cardRadius, padding: 14)
@@ -151,11 +162,11 @@ struct ProjectMemorySettingsView: View {
             selectedMembers = Set(snapshot.project?.includes ?? [])
             selectedFolders = Set(snapshot.project?.claudeFollow?.folders ?? [])
             following = snapshot.project?.claudeFollow != nil
-            projects = registered.filter { $0.root != path && (($0.enabled && $0.root.hasPrefix(path + "/")) || selectedMembers.contains($0.id)) }
+            projects = Self.candidateMembers(from: registered, path: path, ownProject: ownProject, selectedMembers: selectedMembers)
             if let project = ownProject { shortNames = try ProjectIncludeNames.resolve(project, projects: registered).filter { selectedMembers.contains($0.key) } }
             let importable = try await client.importFolders(path: path)
             guard !Task.isCancelled else { return }
-            folders = importable
+            folders = Self.mergedImportFolders(importable: importable, selectedFolders: selectedFolders)
             loaded = true
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
@@ -169,5 +180,23 @@ struct ProjectMemorySettingsView: View {
             onSaved()
             dismiss()
         } catch { self.error = error.localizedDescription }
+    }
+
+    nonisolated static func candidateMembers(from registered: [ManagedProject], path: String,
+                                             ownProject: ManagedProject?, selectedMembers: Set<String>) -> [ManagedProject] {
+        let canonicalRoot = ownProject.map { Wire.canonical($0.root) } ?? Wire.canonical(path)
+        return registered.filter { candidate in
+            guard candidate.id != ownProject?.id, Wire.canonical(candidate.root) != canonicalRoot else { return false }
+            return (candidate.enabled && Wire.under(Wire.canonical(candidate.root), canonicalRoot)) || selectedMembers.contains(candidate.id)
+        }
+    }
+
+    nonisolated static func mergedImportFolders(importable: [ClaudeImportFolder],
+                                                selectedFolders: Set<String>) -> [ClaudeImportFolder] {
+        let present = Set(importable.map(\.path))
+        let missing = selectedFolders.subtracting(present).sorted().map {
+            ClaudeImportFolder(path: $0, entries: 0, current: false, available: false)
+        }
+        return importable + missing
     }
 }

@@ -102,7 +102,8 @@ struct MemoryActivityReader {
                 || JSONL.contains(data, "additional_tools") || JSONL.contains(data, "world_state")
                 || JSONL.contains(data, "mcp_instructions_delta")
                 || (JSONL.contains(data, "tool_use_id") && calls.contains(where: { JSONL.contains(data, $0.id) }))
-                || JSONL.contains(data, "Project Memory") else { return }
+                || JSONL.contains(data, "Project Memory")
+                || JSONL.contains(data, AgentSurface.pickupMarker) else { return }
         guard let object = JSONL.object(data) else { return }
         consume(object, agent: agent)
     }
@@ -136,7 +137,8 @@ struct MemoryActivityReader {
             }
             if type == "response_item", payload["type"] as? String == "message", payload["role"] as? String == "developer" {
                 let text = Self.text(payload["content"])
-                if text.hasPrefix(AgentSurface.guidanceMarker) { delivery.startupText = true; observePickupLine(text) }
+                if text.contains(AgentSurface.guidanceMarker) { delivery.startupText = true; observePickupLine(text) }
+                else if text.contains(AgentSurface.pickupMarker) { observePickupLine(text) }
                 for line in text.components(separatedBy: .newlines) {
                     if line.hasPrefix("- mcp__memopier: ") {
                         delivery.toolsListed = true; observePickupLine(String(line.dropFirst("- mcp__memopier: ".count)))
@@ -232,7 +234,7 @@ struct MemoryActivityReader {
         guard seen.insert(call.id).inserted else { return }
         guard calls.count < 50 else { beyondCap += 1; return }
         calls.append(call)
-        if keepQueries, let query { queries[call.id] = String(query.prefix(1024)) }
+        if keepQueries, let query { queries[call.id] = String(query.prefix(4096)) }
     }
     private func classify(_ call: inout MemoryCall, text: String, failed: Bool) {
         if failed { call.outcome = call.tool == "pickup" ? "unknown" : "error"; return }

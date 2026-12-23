@@ -62,10 +62,11 @@ enum SessionColumnChoices {
 /// choices as the header's own right-click menu, where the person may not think to look.
 struct SessionColumnsMenu: View {
     @Binding var customization: TableColumnCustomization<SessionRecord>
+    var availableColumns: [SessionColumn] = SessionColumn.optional
 
     var body: some View {
         Menu {
-            ForEach(SessionColumn.optional) { column in
+            ForEach(availableColumns) { column in
                 Toggle(column.title, isOn: Binding(
                     get: { column.isVisible(in: customization) },
                     set: { customization[visibility: column.id] = $0 ? .visible : .hidden }))

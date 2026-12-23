@@ -319,6 +319,43 @@ struct MemoryWorkflowTests {
         #expect(watcher.isRelevant([folder.path]))
     }
 
+    @Test func pilotReportPerSurfaceSwitchesWithinDayAttributesCrossAgentArrivals() async throws {
+        let (_, parent, client) = try fixture()
+        _ = try await client.setEnabled(path: parent.path, enabled: true)
+        let now = Date()
+        let first = record("claude-1", path: parent.path, agent: .claude, surface: .claudeTerminal, at: now.addingTimeInterval(-3_600))
+        let second = record("codex-1", path: parent.path, agent: .codex, surface: .codexTerminal, at: now.addingTimeInterval(-60))
+        let report = try await client.pilotReport(records: [first, second], days: 14, now: now)
+        let project = try #require(report["projects"]?.array?.first)
+        #expect(project["switches_within_day"] == .number(1))
+        let bySurface = project["by_surface"]?.array ?? []
+        let codexRow = try #require(bySurface.first { $0["surface"] == .string("codexTerminal") })
+        let claudeRow = try #require(bySurface.first { $0["surface"] == .string("claudeTerminal") })
+        #expect(codexRow["switches_within_day"] == .number(1))
+        #expect(claudeRow["switches_within_day"] == .number(0))
+    }
+
+    @Test func memoryReachAlignsWithPickupsOrdinaryAndCountsAntigravitySessions() async throws {
+        let (_, parent, client) = try fixture()
+        _ = try await client.setEnabled(path: parent.path, enabled: true)
+        let now = Date()
+        var child = record("child", path: parent.path, agent: .codex, surface: .codexTerminal, at: now)
+        child.parentSessionId = "parent-1"
+        let emptyPath = record("empty", path: "", agent: .codex, surface: .codexTerminal, at: now)
+        var unassociatedAG = record("ag-unassoc", path: parent.path, agent: .antigravity, surface: .antigravityCLI, at: now)
+        unassociatedAG.projectAssociation = ProjectAssociation(location: .unknown, evidence: .unavailable)
+        var associatedAG = record("ag-assoc", path: parent.path, agent: .antigravity, surface: .antigravityCLI, at: now)
+        associatedAG.projectAssociation = ProjectAssociation(location: .folder(parent.path), evidence: .workingDirectory)
+        let ordinary = MemoryReach.ordinary([child, emptyPath, unassociatedAG, associatedAG],
+                                            labels: MemoryLabels(), since: now.addingTimeInterval(-60))
+        #expect(ordinary.map(\.sessionId) == ["ag-assoc"])
+        let reach = try await client.reach(records: [child, emptyPath, unassociatedAG, associatedAG],
+                                           days: 14, labels: MemoryLabels(), now: now)
+        #expect(reach.total == 1)
+        let row = try #require(reach.rows.first { $0.path == parent.path })
+        #expect(row.sessions == 1 && row.codex == 0 && row.claude == 0 && row.antigravity == 1)
+    }
+
 }
 
 private actor FollowProbe: ClaudeFollowClient {

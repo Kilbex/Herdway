@@ -55,12 +55,15 @@ enum SessionContinue {
         // semantically neutral to the prompt and keeps the entire value a positional argument.
         return (target == .antigravity ? "agy -i " : target.cliName + " ") + Shell.quote(prompt.hasPrefix("-") ? " " + prompt : prompt)
     }
+    private static func templateKey(_ source: AgentKind, _ target: AgentKind) -> String {
+        "herdway.continue." + source.rawValue + "_to_" + target.rawValue
+    }
     static func savedTemplate(source: AgentKind, target: AgentKind, defaults: UserDefaults) -> String {
-        defaults.string(forKey: "herdway.continue." + direction(source, target)) ?? template(source: source)
+        defaults.string(forKey: templateKey(source, target)) ?? template(source: source)
     }
     static func save(_ text: String, note: String, source: AgentKind, target: AgentKind, defaults: UserDefaults) throws {
         let value = try clean(text).replacingOccurrences(of: note, with: "{session}")
-        defaults.set(value, forKey: "herdway.continue." + direction(source, target))
+        defaults.set(value, forKey: templateKey(source, target))
     }
 }
 

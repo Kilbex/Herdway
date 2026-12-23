@@ -153,6 +153,18 @@ struct BackupsTab: View {
     private func restore(_ record: FixRecord, force: Bool = false) {
         Task {
             restoreFailure = nil
+            if !force {
+                let liveState = await Task.detached(priority: .userInitiated) {
+                    UndoExecutor.state(for: record)
+                }.value
+                switch liveState {
+                case .changedSinceFix, .unreadable:
+                    confirmingForce = (record, liveState)
+                    return
+                default:
+                    break
+                }
+            }
             if let message = await model.undoReportingFailure(record, force: force) { restoreFailure = (record.id, message) }
         }
     }

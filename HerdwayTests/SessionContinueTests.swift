@@ -46,6 +46,24 @@ import MemoPierKit
         #expect(try SessionContinue.command(target: .codex, prompt: "--danger") == "codex ' --danger'")
         #expect(try SessionContinue.command(target: .antigravity, prompt: "--version") == "agy -i ' --version'")
     }
+    @Test func sameAgentContinuationTemplatesDoNotCollideAcrossAgents() throws {
+        let defaults = TestDefaults.make("continue-same-agent-isolation")
+        let claudeCustom = SessionContinue.template(source: .claude).replacingOccurrences(of: "{session}", with: "work_c") + "\nVerify Claude diff."
+        try SessionContinue.save(claudeCustom, note: "work_c", source: .claude, target: .claude, defaults: defaults)
+
+        let codexStored = SessionContinue.savedTemplate(source: .codex, target: .codex, defaults: defaults)
+        let agyStored = SessionContinue.savedTemplate(source: .antigravity, target: .antigravity, defaults: defaults)
+        #expect(codexStored == SessionContinue.template(source: .codex))
+        #expect(agyStored == SessionContinue.template(source: .antigravity))
+        #expect(!codexStored.contains("Claude Code") && !agyStored.contains("Claude Code"))
+
+        let codexCustom = SessionContinue.template(source: .codex).replacingOccurrences(of: "{session}", with: "work_x") + "\nVerify Codex diff."
+        try SessionContinue.save(codexCustom, note: "work_x", source: .codex, target: .codex, defaults: defaults)
+        #expect(SessionContinue.savedTemplate(source: .claude, target: .claude, defaults: defaults).contains("Verify Claude diff."))
+        #expect(SessionContinue.savedTemplate(source: .codex, target: .codex, defaults: defaults).contains("Verify Codex diff."))
+        #expect(SessionContinue.direction(.claude, .claude) == "same_agent")
+        #expect(SessionContinue.direction(.codex, .codex) == "same_agent")
+    }
     @Test func pickupMeasurementMatchesRootActorWindowAndSelectionOnce() {
         let now = Date(), at = now.timeIntervalSince1970
         let launches = [ContinueActivity.Launch(at: at, root: "root-one", source: .claude, target: .codex),

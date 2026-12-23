@@ -77,8 +77,8 @@ struct SessionPickupView: View {
                     labels = updated
                     if activeSessionID == target.id {
                         error = nil
-                        onMark()
                     }
+                    onMark()
                 } catch {
                     if activeSessionID == target.id { self.error = error.localizedDescription }
                 }

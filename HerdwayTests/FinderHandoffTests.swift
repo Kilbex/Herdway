@@ -424,7 +424,9 @@ struct FinderMenuTests {
         }
         _ = try #require(TableFit.tables(host).first { $0.tableColumns.count > 5 && $0.numberOfRows == 1 })
         let menu = RightClick.menu(row: 0, in: host, window: window) { $0.tableColumns.count > 5 }
-        #expect(Array(RightClick.lines(menu).prefix(7)) == RightClick.expected([
+        #expect(Array(RightClick.lines(menu).prefix(8)) == RightClick.expected([
+            "\(HandoffNote.title) — \(HandoffNote.menuSubtitle)",
+            "—",
             "Reveal in Finder — ~/.claude/…/fb597e67-c7f8-4487-8f79-491a0110f4f2.jsonl",
             "Copy Path",
             "—",
@@ -477,7 +479,12 @@ struct FinderMenuTests {
 
         // The recent-sessions table is the one whose first column is "When".
         let menu = RightClick.menu(row: 0, in: host, window: window) { $0.tableColumns.first?.title == "When" }
-        #expect(RightClick.lines(menu) == RightClick.expected(["Reveal in Finder — ~/.claude/projects/p/a.jsonl", "Copy Path"]), "\(RightClick.lines(menu))")
+        #expect(RightClick.lines(menu) == RightClick.expected([
+            "\(HandoffNote.title) — \(HandoffNote.menuSubtitle)",
+            "—",
+            "Reveal in Finder — ~/.claude/projects/p/a.jsonl",
+            "Copy Path",
+        ]), "\(RightClick.lines(menu))")
     }
 
     /// A folder that had gone at the last scan says so in the menu, before Finder is sent anywhere.

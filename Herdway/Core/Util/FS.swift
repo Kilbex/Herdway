@@ -52,6 +52,14 @@ enum FS {
         return Int64((try? fresh.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
     }
 
+    /// Size of the target file at `url`, following symlinks. Use for content budgets, empty-file checks,
+    /// and read-size guards where a symlink's own path length is not the file's content size.
+    static func targetFileSize(_ url: URL) -> Int64 {
+        var st = stat()
+        guard stat(url.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { return 0 }
+        return Int64(st.st_size)
+    }
+
     /// What an item takes on disk, folder or file. `fileSize` has no answer for a folder — the resource value is
     /// nil and it reads 0 — and the Doctor's reclaimable items are almost all folders: a Trash fix's "On disk"
     /// line and its backup row said 0 B for a cache the preview had just called 400 MB.

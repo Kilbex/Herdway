@@ -194,4 +194,79 @@ struct ScanFixesTests {
         #expect(localRecord.version == nil)
         #expect(cachedRecord.version == "2.3.4")
     }
+
+    @Test func instructionFileDedupPreservesProjectMetadataAndGlobalOpenCodeForecast() throws {
+        let dir = TestSandbox.tempDirectory("instr-dedup")
+        let projectA = dir.appending(path: "repoA")
+        let projectB = dir.appending(path: "repoB")
+        try FileManager.default.createDirectory(at: projectA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: projectB, withIntermediateDirectories: true)
+        let claudeMd = projectA.appending(path: "CLAUDE.md")
+        let lines = (0..<210).map { "Rule line \($0)" }.joined(separator: "\n") + "\n@missing-guide.md\n"
+        try write(lines, to: claudeMd)
+
+        var opencodeRec = try #require(InstructionScanner.record(claudeMd, kind: .opencodeInstruction, loadedBy: [.opencode], projectPath: nil))
+        opencodeRec.isGlobalOpenCodeInstruction = true
+        let projectRec = try #require(InstructionScanner.record(claudeMd, kind: .claudeMd, loadedBy: [.claude], projectPath: projectA.path))
+
+        let merged = InventoryScanner.mergeInstructionFiles([opencodeRec, projectRec])
+        #expect(merged.count == 1)
+        let rec = try #require(merged.first)
+        #expect(rec.kind == .claudeMd)
+        #expect(rec.projectPath == projectA.path)
+        #expect(rec.loadedBy == [.claude, .opencode])
+        #expect(!rec.warnings.isEmpty, "200-line warning must survive deduplication")
+        #expect(rec.missingImports == ["missing-guide.md"], "Claude @imports must survive deduplication")
+        #expect(rec.isGlobalOpenCodeInstruction == true)
+
+        var inv = Inventory()
+        inv.instructionFiles = merged
+        var cache = ContextForecaster.FileTokenCache()
+        let forecastA = ContextForecaster.projectItems(agent: .opencode, project: projectA.path, inv: inv, bench: [:],
+                                                       claude: ClaudeConfig(), codex: CodexConfig(), claudeWindow: 200_000, cache: &cache).items
+        let forecastB = ContextForecaster.projectItems(agent: .opencode, project: projectB.path, inv: inv, bench: [:],
+                                                       claude: ClaudeConfig(), codex: CodexConfig(), claudeWindow: 200_000, cache: &cache).items
+        #expect(forecastA.filter { $0.path == claudeMd.path }.count == 1)
+        #expect(forecastB.filter { $0.path == claudeMd.path }.count == 1)
+    }
+
+    @Test func projectAssemblerAttachesPrivatePrefixAndRootUnreadableFiles() {
+        let projectPath = "/tmp/herdway-unreadable-proj"
+        var inv = Inventory()
+        inv.instructionFiles = [
+            InstructionFileRecord(kind: .claudeMd, path: projectPath + "/CLAUDE.md", projectPath: projectPath,
+                                  loadedBy: [.claude], loadPolicy: .always, lines: 1, bytes: 10, tokensEstimate: 3,
+                                  imports: [], missingImports: [], description: nil, modified: nil, warnings: [])
+        ]
+        inv.io = ScanIOReport(unreadable: [
+            GuardedIO.Attempt(path: "/private" + projectPath + "/.claude/rules/secret.md", seconds: 0.1, outcome: .failed("EACCES")),
+            GuardedIO.Attempt(path: "/private" + projectPath, seconds: 0.1, outcome: .failed("EACCES"))
+        ])
+        let projects = ProjectAssembler.assemble(inventory: inv, sessions: SessionIndex(), includeTemporary: true,
+                                                 claude: claudeConfig(home: TestSandbox.tempDirectory("pa-home")),
+                                                 codex: codexConfig(home: TestSandbox.tempDirectory("pa-codex")))
+        let proj = projects.first { $0.path == projectPath }
+        #expect(proj != nil)
+        #expect(proj?.unreadableFiles.contains("/private" + projectPath + "/.claude/rules/secret.md") == true)
+        #expect(proj?.unreadableFiles.contains("/private" + projectPath) == true)
+    }
+
+    @Test func claudeSettingsEnvMCPTimeoutIsClassifiedAsSettingsNotLoginShell() throws {
+        let home = TestSandbox.tempDirectory("switches-mcp-timeout")
+        let claude = claudeConfig(home: home, settings: #"{"env":{"MCP_TIMEOUT":"60000"}}"#)
+        let codex = codexConfig(home: home)
+        let server = MCPScanner.record(name: "docs", fields: MCPFields(json: ["command": "/bin/echo"]), agent: .claude,
+                                       scope: .user, projectPath: nil, pluginId: nil, sourceFile: home.appending(path: ".claude.json").path,
+                                       enabled: true, enabledReason: nil)
+        var inv = Inventory()
+        inv.agents = [AgentStatus(kind: .claude, homeExists: true, cliPath: "/usr/bin/true", version: "2.1.272",
+                                  homePath: claude.home.path, dataSizeBytes: 0, lastActivity: nil)]
+        inv.mcpServers = [server]
+        let rows = SwitchInventory.build(inventory: inv, sessions: SessionIndex(), bench: [:], forecasts: [:],
+                                         claude: claude, codex: codex, environment: [:])
+        let row = try #require(rows.first { $0.key == "MCP_TIMEOUT · docs" })
+        #expect(row.configured == "60 s")
+        #expect(row.sourceFile == claude.userSettingsPath)
+        #expect(row.note?.contains("environment variable, not a settings key") != true)
+    }
 }

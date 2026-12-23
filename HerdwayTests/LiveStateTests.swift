@@ -1615,6 +1615,23 @@ private func turn(_ phase: LiveTurn.Phase, ago seconds: TimeInterval? = nil, wai
         model.applyRuntime(snapshot([live(turn: turn(.waiting, ago: 32, waitingFor: "permission prompt"))], at: noon), now: noon.addingTimeInterval(2))
         #expect(model.runtime.liveSessions[0].hostApp == restored)
     }
+
+    @Test func liveNoticeClickDoesNotActivateHostOrNavigateDuringPrivacyMode() async {
+        let (model, _) = model()
+        var activated: [LiveHostApp] = []
+        model.hostActivator = { activated.append($0); return true }
+        let waiting = live(turn: turn(.waiting, ago: 30, waitingFor: "permission prompt"))
+        model.applyRuntime(snapshot([waiting], at: noon), now: noon)
+
+        model.privacyMode = true
+        model.openFromLiveNotice(waiting.watchKey)
+        #expect(activated.isEmpty)
+        #expect(model.sectionRequest == nil)
+
+        model.privacyMode = false
+        model.openFromLiveNotice(waiting.watchKey)
+        #expect(activated.map(\.name) == ["Ghostty"])
+    }
 }
 
 // MARK: - Renders

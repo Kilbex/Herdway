@@ -95,7 +95,7 @@ enum SkillScanner {
                         strays.append(StrayItem(agent: location.owner, path: child.path, reason: "Folder without SKILL.md; agents ignore it", bytes: stats.bytes, cleanupLocation: cleanup))
                     }
                 } else if isClaudeSyncedFolder(child, in: location, claude: claude) {
-                    let synced = scanSynced(child, location: location, claude: claude, codex: codex, lock: lock, visited: visited, contentCache: contentCache)
+                    let synced = scanSynced(child, location: location, claude: claude, codex: codex, lock: lock, visited: visited, contentCache: contentCache, depth: depth + 1)
                     skills += synced.skills; strays += synced.strays
                 } else {
                     // Grouping folder with nested skills (some installers do this). Scan the nested ones.
@@ -134,7 +134,7 @@ enum SkillScanner {
     /// — the one bucket there is, where the state file names no account; another account's is left as any nested
     /// folder is, out of Claude's listing.
     private static func scanSynced(_ folder: URL, location: SkillLocation, claude: ClaudeConfig, codex: CodexConfig,
-                                   lock: [String: SkillLockEntry], visited: Set<String>, contentCache: SkillContentCache? = nil) -> (skills: [SkillRecord], strays: [StrayItem]) {
+                                   lock: [String: SkillLockEntry], visited: Set<String>, contentCache: SkillContentCache? = nil, depth: Int = 1) -> (skills: [SkillRecord], strays: [StrayItem]) {
         let buckets = FS.children(of: folder, includeHidden: false).filter { FS.isDirectory($0) }
         let account = claude.state.dict("oauthAccount")
         let signedIn: String? = {
@@ -148,7 +148,7 @@ enum SkillScanner {
             var sub = location
             sub.url = bucket
             if !isLive { sub.visibleTo.remove(.claude) }
-            let found = scan(location: sub, claude: claude, codex: codex, lock: lock, visited: visited, contentCache: contentCache)
+            let found = scan(location: sub, claude: claude, codex: codex, lock: lock, visited: visited, contentCache: contentCache, depth: depth)
             skills += found.skills.map { skill in
                 guard isLive, skill.visibleTo.contains(.claude) else { return skill }
                 var skill = skill

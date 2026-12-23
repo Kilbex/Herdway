@@ -124,7 +124,7 @@ struct UpdateCheckView: View {
 
     private func row(_ key: String, _ value: String, mono: Bool = false) -> some View {
         GridRow {
-            Text(key).font(.callout).foregroundStyle(.secondary)
+            Text(HerdwayL10n.string(key)).font(.callout).foregroundStyle(.secondary)
             Text(value)
                 .font(mono ? .caption.monospaced() : .callout)
                 .textSelection(.enabled)
@@ -162,7 +162,7 @@ struct UpdateCheckView: View {
             if copied { Text("Copied").font(.caption).foregroundStyle(.secondary) }
             Spacer()
             if canCheck {
-                let title = { if case .notChecked = state { "Check Now" } else { "Check Again" } }()
+                let title = { if case .notChecked = state { HerdwayL10n.string("Check Now") } else { HerdwayL10n.string("Check Again") } }()
                 if download == nil {
                     Button(title) { checker.check() }
                         .buttonStyle(.borderedProminent)

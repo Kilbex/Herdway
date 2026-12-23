@@ -409,6 +409,56 @@ private enum RoundFourteenFixture {
         }
     }
 
+    @Test func viewUpdateBannerSeedsManualCheckerInsteadOfRecheckingScheduleChecker() async throws {
+        let domain = TestSandbox.defaultsDomain("round14-view-update")
+        let defaults = TestDefaults.make(domain: domain)
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let preferences = Preferences(defaults: defaults)
+        preferences.weeklyUpdateChecks = true
+        let url = URL(string: "https://example.org/feed.json")!
+        let scheduleRequests = RequestCounter()
+        let manualRequests = RequestCounter()
+        let feedJSON = Data(#"{"build":999,"version":"9.9.9","dmg":"https://example.org/Herdway-9.9.9.dmg"}"#.utf8)
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        let scheduleChecker = UpdateChecker(address: .feed(url), current: BuildStamp(version: "1.0.0", build: "1"), fetch: { _ in
+            await scheduleRequests.increment()
+            return (feedJSON, response)
+        })
+        let manualChecker = UpdateChecker(address: .feed(url), current: BuildStamp(version: "1.0.0", build: "1"), fetch: { _ in
+            await manualRequests.increment()
+            return (feedJSON, response)
+        })
+        let schedule = UpdateSchedule(preferences: preferences, checker: scheduleChecker)
+        #expect(await schedule.checkIfDue(now: Date(timeIntervalSince1970: 1_700_000_000)))
+        #expect(schedule.available?.build == 999)
+        #expect(await scheduleRequests.count == 1)
+
+        UpdateOffer.prepareUpdatesWindow(from: schedule, into: manualChecker)
+        guard case .updateAvailable(let adopted, _) = manualChecker.state else {
+            Issue.record("Expected manualChecker to adopt the scheduled update state, got \(manualChecker.state)")
+            return
+        }
+        #expect(adopted.build == 999)
+        #expect(await scheduleRequests.count == 1)
+        #expect(await manualRequests.count == 0)
+
+        // When the scheduled checker no longer holds `.updateAvailable`, trigger the manual checker rather than scheduleChecker.
+        let fallbackManual = UpdateChecker(address: .feed(url), current: BuildStamp(version: "1.0.0", build: "1"), fetch: { _ in
+            await manualRequests.increment()
+            return (feedJSON, response)
+        })
+        let idleSchedule = UpdateSchedule(preferences: preferences, checker: UpdateChecker(address: .feed(url), fetch: { _ in
+            await scheduleRequests.increment()
+            return (feedJSON, response)
+        }))
+        UpdateOffer.prepareUpdatesWindow(from: idleSchedule, into: fallbackManual)
+        for _ in 0..<50 where fallbackManual.state.isChecking {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await manualRequests.count == 1)
+        #expect(await scheduleRequests.count == 1)
+    }
+
     private actor RequestCounter {
         var count = 0
         func increment() { count += 1 }

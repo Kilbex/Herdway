@@ -124,9 +124,10 @@ struct HooksView: View {
                            subtitle: "Last Claude Code session in each project",
                            symbol: "timer", tint: HerdwayTheme.accentText)
                 .pageGutter()
+            let selectedProject = model.capabilityContext.projectPath.map(ProjectAssembler.normalize)
             let m = model.hookMetrics.filter { metric in
                 (model.capabilityBrowser.agent == nil || model.capabilityBrowser.agent == .claude) &&
-                (model.capabilityContext == .all || model.capabilityContext.projectPath == metric.project)
+                (model.capabilityContext == .all || (selectedProject != nil && selectedProject == ProjectAssembler.normalize(metric.project)))
             }
             // `hookMetrics` is read in the quota phase, alongside everything else that comes out of
             // ~/.claude.json, so that is the phase this waits on.

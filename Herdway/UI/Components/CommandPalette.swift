@@ -177,14 +177,18 @@ struct PaletteCatalog: Sendable {
         didSet { revision = UUID() }
     }
 
-    static let destinations: [PaletteItem] = NavDestination.all.map { d in
-        PaletteItem(id: "go/" + d.id, kind: .destination, title: d.title, subtitle: d.subtitle, symbol: d.symbol,
-                    shortcut: d.shortcutLabel, target: .destination(d), keywords: d.aliases)
+    static var destinations: [PaletteItem] {
+        NavDestination.all.map { d in
+            PaletteItem(id: "go/" + d.id, kind: .destination, title: d.title, subtitle: d.subtitle, symbol: d.symbol,
+                        shortcut: d.shortcutLabel, target: .destination(d), keywords: d.aliases)
+        }
     }
 
-    static let commands: [PaletteItem] = PaletteCommand.allCases.map { c in
-        PaletteItem(id: "do/" + c.rawValue, kind: .command, title: c.title, subtitle: c.subtitle, symbol: c.symbol,
-                    shortcut: c.shortcut, target: .command(c), keywords: c.keywords, searchesSubtitle: false)
+    static var commands: [PaletteItem] {
+        PaletteCommand.allCases.map { c in
+            PaletteItem(id: "do/" + c.rawValue, kind: .command, title: c.title, subtitle: c.subtitle, symbol: c.symbol,
+                        shortcut: c.shortcut, target: .command(c), keywords: c.keywords, searchesSubtitle: false)
+        }
     }
 
     /// The things the model holds, as rows. Sessions are the ones a person started — not the runs they spawned,
@@ -198,11 +202,12 @@ struct PaletteCatalog: Sendable {
         // This builder runs off-main. Keep its formatter private to the task instead of sharing the UI's
         // non-Sendable RelativeDateTimeFormatter, and use one clock for all rows in this snapshot.
         let relative = RelativeDateTimeFormatter()
+        relative.locale = HerdwayLocalization.activeLocale
         relative.unitsStyle = .abbreviated
         let now = Date()
         for p in inventory.projects {
             items.append(PaletteItem(id: "project/" + p.path, kind: .project, title: p.name,
-                                     subtitle: p.displayPath + (p.exists ? "" : " · folder missing"),
+                                     subtitle: p.displayPath + (p.exists ? "" : " · " + HerdwayL10n.string("folder missing")),
                                      symbol: p.exists ? "folder" : "folder.badge.questionmark",
                                      target: .project(path: p.path), recency: p.lastUsed, demoted: !p.exists))
         }
@@ -210,7 +215,7 @@ struct PaletteCatalog: Sendable {
             if Task.isCancelled { return PaletteCatalog(items: destinations + commands) }
             let project = s.effectiveProjectAssociation
             let recent = RecentSessions.activityDate(s)
-            let when = recent.map { abs($0.timeIntervalSince(now)) < 1 ? "just now" : relative.localizedString(for: $0, relativeTo: now) } ?? "no date"
+            let when = recent.map { abs($0.timeIntervalSince(now)) < 1 ? HerdwayL10n.string("just now") : relative.localizedString(for: $0, relativeTo: now) } ?? HerdwayL10n.string("no date")
             items.append(PaletteItem(id: "session/" + s.id, kind: .session,
                                      title: RecentSessions.title(s),
                                      subtitle: "\(project.label) · \(s.agent.shortName) · \(when)",

@@ -435,7 +435,10 @@ actor SessionIndexer {
             result[source.id] = source
         }
         for file in QuotaReader.recentRollouts(home: codex, now: now, limit: 32) where (FS.modificationDate(file) ?? .distantPast) >= cutoff {
-            let id = String(file.deletingPathExtension().lastPathComponent.suffix(36))
+            let name = file.lastPathComponent
+            let compressed = name.hasSuffix(".jsonl.zst")
+            guard compressed || file.pathExtension == "jsonl" else { continue }
+            let id = String(name.dropLast(compressed ? 10 : 6).suffix(36))
             guard UUID(uuidString: id) != nil else { continue }
             let source = WorkNoteSource(agent: .codex, sessionID: id, path: file.path, modifiedAt: FS.modificationDate(file))
             if result[source.id] == nil { result[source.id] = source }

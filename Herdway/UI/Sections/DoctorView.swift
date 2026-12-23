@@ -255,9 +255,10 @@ struct DoctorView: View {
 
     private var filteredList: some View {
         let rows = self.rows
+        let activeCount = model.findingCounts.values.reduce(0, +)
         return VStack(alignment: .leading, spacing: 14) {
             SectionHeading(title: bucketFilter?.title ?? "Matching findings", symbol: "list.bullet.rectangle", tint: .secondary) {
-                Text("\(rows.count) of \(model.findings.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(rows.count) of \(activeCount)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             }
             if rows.isEmpty { emptyState } else { cards(rows) }
         }

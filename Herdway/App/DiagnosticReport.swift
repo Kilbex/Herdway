@@ -130,7 +130,11 @@ enum DiagnosticReport {
         line("Folders", r.folders.isEmpty ? "not checked yet" : r.folders.map { "\($0.folder) \($0.state)" }.joined(separator: " · "))
         out.append("")
         out.append("Last scan " + (r.lastScan.map(stamp) ?? "has not finished"))
-        for p in r.phases { out.append("  " + p.label.padding(toLength: 24, withPad: " ", startingAt: 0) + p.value) }
+        let phaseColumn = max(24, (r.phases.map(\.label.count).max() ?? 0) + 2)
+        for p in r.phases {
+            let pad = String(repeating: " ", count: max(2, phaseColumn - p.label.count))
+            out.append("  " + p.label + pad + p.value)
+        }
         out.append(String(format: "  reads: %d in %.2f s · %d timed out · %d not read", r.io.operations, r.io.totalSeconds, r.io.timeouts, r.io.unreadable.count))
         for a in r.io.unreadable.prefix(5) {
             out.append("    " + shortenHome(a.path) + " — " + shortenHome(a.outcome.explanation ?? "not read"))

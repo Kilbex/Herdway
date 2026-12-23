@@ -29,14 +29,20 @@ struct SessionContinueButton: View {
                                 choice(first)
                                     .buttonStyle(.bordered)
                             }
-                        }
-                        if alternatives.count > 1 || model.continuationTargetInstalled(session.agent) {
-                            Menu("Continue options", systemImage: "ellipsis") {
-                                ForEach(Array(alternatives.dropFirst())) { target in choice(target) }
-                                sameAgent
+                            if alternatives.count > 1 || model.continuationTargetInstalled(session.agent) {
+                                Menu("Continue options", systemImage: "ellipsis") {
+                                    ForEach(Array(alternatives.dropFirst())) { target in choice(target) }
+                                    sameAgent
+                                }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.bordered)
                             }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.bordered)
+                        } else if model.continuationTargetInstalled(session.agent) {
+                            if prominent {
+                                sameAgent.buttonStyle(.borderedProminent)
+                            } else {
+                                sameAgent.buttonStyle(.bordered)
+                            }
                         }
                     }
                     .controlSize(.small)

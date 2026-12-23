@@ -1688,6 +1688,36 @@ private typealias Said = SaidFixtures
         }
     }
 
+    @Test func aDirectiveAfterALongPlainStringToolResultIsNeverDropped() throws {
+        let padding = String(repeating: "x", count: 3_500)
+        let directive = "Your directive: repair the flock parser"
+        let record = #"{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_1","type":"tool_result","content":\#(Said.js(padding))},{"type":"text","text":\#(Said.js(directive))}]},"timestamp":"\#(Said.stamp(1))"}"#
+        let line = Data(record.utf8)
+        let position = try #require(line.range(of: Data(directive.utf8)))
+        #expect(position.lowerBound > TranscriptSearch.claudeHeadBytes)
+        #expect(line.withUnsafeBytes {
+            TranscriptSearch.lineMayMatter($0.bindMemory(to: UInt8.self), agent: .claude, includeTools: false)
+        })
+        #expect(TranscriptSearch.claudeSegments(line, includeTools: false).map(\.text) == [directive])
+        for chunk in [512, 2_048, 8_192] {
+            var limits = TranscriptSearch.Limits.standard
+            limits.chunkBytes = chunk
+            let result = try Said.search(Said.write([record]), for: "flock", limits: limits)
+            #expect(result.total == 1 && result.passages.first?.speaker == .you)
+            #expect(result.passages.first?.snippet.text == directive)
+        }
+        // When an oversize record genuinely holds a sibling text directive past maxLineBytes, it is
+        // accounted as an oversize gap rather than silently treated as tool-only.
+        var tight = TranscriptSearch.Limits.standard
+        tight.chunkBytes = 512
+        tight.maxLineBytes = 2_048
+        let withDirective = try Said.search(Said.write([record]), for: "flock", limits: tight)
+        #expect(withDirective.oversizeRecords == 1)
+        let toolOnly = #"{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_1","type":"tool_result","content":\#(Said.js(padding))}]},"timestamp":"\#(Said.stamp(1))"}"#
+        let withoutDirective = try Said.search(Said.write([toolOnly]), for: "flock", limits: tight)
+        #expect(withoutDirective.oversizeRecords == 0)
+    }
+
     /// Claude Code appends its own notes to a tool's output; they are context it added, which the search says it
     /// does not read.
     @Test func aSystemReminderInAToolResultIsNotToolOutput() throws {

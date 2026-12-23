@@ -844,4 +844,127 @@ struct AntigravityCurrentFileToolsTests {
         #expect(decoded.unverifiedFileTools == nil && decoded.fileEditsUnread == nil)
         #expect(AntigravityConversations.fingerprint(.init(file: db, product: "antigravity-cli", summary: nil)).contains("diagnostics3-edits2"))
     }
+
+    @Test func doctorAttributesAntigravityMissingIncludesToAntigravity() async throws {
+        let dir = TestSandbox.tempDirectory("ag-missing-includes")
+        let gemini = dir.appending(path: "GEMINI.md")
+        try "See @[Guide](absent.md)".write(to: gemini, atomically: true, encoding: .utf8)
+        let record = try #require(InstructionScanner.record(gemini, kind: .geminiMd, loadedBy: [.antigravity], projectPath: dir.path))
+        var inv = Inventory()
+        inv.instructionFiles = [record]
+        let findings = await DoctorEngine().diagnose(inventory: inv, sessions: SessionIndex(), forecasts: [:], bench: [:], disk: DiskReport())
+        let finding = try #require(findings.first { $0.id == "context.imports.\(record.path)" })
+        #expect(finding.agent == .antigravity)
+        #expect(finding.detail.contains("Antigravity"))
+        #expect(!finding.detail.contains("Claude Code"))
+    }
+
+    @Test func antigravityDeclarationRootsCoversAllWorkspaceRoots() throws {
+        let root = TestSandbox.tempDirectory("ag-decl-roots")
+        let home = root.appending(path: "home")
+        let project = root.appending(path: "proj")
+        let roots = InventoryScanner.antigravityDeclarationRoots(home: home, projects: [project.path])
+        let projectFolders = roots.filter { $0.1 == project.path }.map { $0.0.lastPathComponent }
+        #expect(projectFolders == [".agents", ".agent", "_agents", "_agent"])
+
+        // Verify declarations placed under `.agent/` resolve properly too.
+        let skillDir = project.appending(path: "lib/helper")
+        try FileManager.default.createDirectory(at: skillDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: project.appending(path: ".agent"), withIntermediateDirectories: true)
+        let declFile = project.appending(path: ".agent/skills.json")
+        try #"{"entries":[{"path":"lib"}]}"#.write(to: declFile, atomically: true, encoding: .utf8)
+        let parsed = AntigravityDeclarations.read(declFile, project: project.path)
+        #expect(parsed.directories.map(\.lastPathComponent) == ["helper"])
+    }
+
+    @Test func recordWordsFallsBackOnLegacyDatabasesWithoutErrorDetails() throws {
+        let root = TestSandbox.tempDirectory("ag-legacy-record-words")
+        let db = root.appending(path: "conversations/legacy.db")
+        let meta = AntigravityFixture.stepMetadata(created: Date(timeIntervalSince1970: 1_800_000_000), completed: nil,
+                                                   tool: "run_command", arguments: ["CommandLine": "echo hi", "Cwd": "/work/ag"])
+        try AntigravityFixture.exec(db, """
+            CREATE TABLE steps (idx integer PRIMARY KEY, step_type integer, metadata blob);
+            INSERT INTO steps (idx, step_type, metadata) VALUES (0, 132, X'\(meta.hex)');
+            """)
+        var session = MemoryActivityTests().session("legacy", agent: .antigravity)
+        session.transcriptPath = db.path
+        let words = AntigravityDiagnostics.recordWords(session, positions: [1])
+        #expect(!words.unreadable)
+        #expect(words.commands[1] == ["echo hi"])
+        #expect(words.cwds[1] == "/work/ag")
+    }
+
+    @Test func lastWordsHandlesPbByteLimitEmptyLogAndPartialDbFailure() throws {
+        let root = TestSandbox.tempDirectory("ag-lastwords-states")
+        // 1. `.pb` with transcript hitting byteLimit before finding speech: notRead, NOT unreadable.
+        let pbLimited = try AntigravityFixture.encrypted("pb-limit", in: root)
+        let pad = String(repeating: "x", count: 4_000)
+        try AntigravityFixture.transcript("pb-limit", in: root, lines: [
+            ["step_index": 0, "source": "USER", "type": "USER_INPUT", "content": "Early prompt"],
+            ["step_index": 1, "source": "SYSTEM", "type": "TOOL_RESULT", "content": pad]
+        ])
+        let limited = AntigravityDiagnostics.lastWords(pbLimited.path, limit: 512)
+        #expect(!limited.unreadable)
+        #expect(limited.promptNotRead && limited.replyNotRead)
+
+        // 2. `.pb` with empty/tool-only transcript that reached start cleanly: NOT unreadable.
+        let pbEmpty = try AntigravityFixture.encrypted("pb-empty", in: root)
+        try AntigravityFixture.transcript("pb-empty", in: root, lines: [
+            ["step_index": 0, "source": "SYSTEM", "type": "TOOL_RESULT", "content": "system only"]
+        ])
+        let empty = AntigravityDiagnostics.lastWords(pbEmpty.path, limit: 4_096)
+        #expect(!empty.unreadable && empty.prompt == nil && empty.reply == nil)
+
+        // 3. `.db` with transcript supplying prompt while SQLite read fails for reply: keep prompt, set replyNotRead, NOT unreadable.
+        let brokenDB = root.appending(path: "conversations/partial-db.db")
+        try FileManager.default.createDirectory(at: brokenDB.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not a sqlite file".utf8).write(to: brokenDB)
+        try AntigravityFixture.transcript("partial-db", in: root, lines: [
+            ["step_index": 0, "source": "USER", "type": "USER_INPUT", "content": "Only prompt in log"]
+        ])
+        let partial = AntigravityDiagnostics.lastWords(brokenDB.path, limit: 4_096)
+        #expect(partial.prompt?.text == "Only prompt in log")
+        #expect(partial.reply == nil && partial.replyNotRead)
+        #expect(!partial.unreadable)
+    }
+
+    @Test func liveReaderGatesStaleIndexEndingsSetsFinishedAndPreservesPreview() throws {
+        let root = TestSandbox.tempDirectory("ag-live-reader").appending(path: "antigravity-cli")
+        let t1 = Date(timeIntervalSince1970: 1_800_000_000)
+        let t2 = t1.addingTimeInterval(600)
+        let db = try AntigravityFixture.conversation("live-1", in: root, requests: [.init(input: 40, output: 10)])
+        try AntigravityFixture.summaries(in: root, [.init(id: "live-1", title: "", preview: "Investigate cache bug", modified: t2)])
+        let presence = root.appending(path: "presence/live-1.lock")
+        try FileManager.default.createDirectory(at: presence.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: presence)
+        let handle = try FileHandle(forReadingFrom: presence)
+        defer { try? handle.close() }
+        let process = LiveProcess(pid: getpid(), ppid: 1, cpuPercent: 0, rssBytes: 0, elapsedSeconds: 20,
+                                  command: "agy", executable: "/test/agy", agent: .antigravity, role: .agent,
+                                  children: [], depth: 0)
+
+        // Stale error ending from t1 (before turn 2's lastUserInput at t2) must not bleed onto turn 2.
+        var staleRecord = try #require(AntigravityConversations.parseDatabase(.init(file: db, product: "antigravity-cli", summary: nil), projects: [:]).record)
+        staleRecord.lastPromptAt = t1.addingTimeInterval(-30)
+        staleRecord.lastTurnStartedAt = nil
+        staleRecord.endings = [TurnEnding(kind: .error, message: "old error", at: t1, record: 100, turnStartedAt: t1.addingTimeInterval(-30))]
+        #expect(staleRecord.lastTurnEnding?.kind == .error)
+        var staleIndex = SessionIndex(); staleIndex.sessions = [staleRecord]
+        var reader = AntigravityLiveReader()
+        let liveStale = try #require(reader.sessions(roots: [root], processes: [process], index: staleIndex).first)
+        #expect(liveStale.name == "Investigate cache bug")
+        #expect(liveStale.turn?.problem == nil)
+        #expect(liveStale.turn?.interrupted == false)
+        #expect(liveStale.turn?.finished == nil)
+
+        // Current finished ending at t2 sets LiveTurn.finished == true.
+        var doneRecord = staleRecord
+        doneRecord.endings = []
+        doneRecord.finishedEnding = TurnEnding(kind: .finished, message: nil, at: t2, record: 101, turnStartedAt: t2.addingTimeInterval(-10))
+        #expect(doneRecord.lastTurnEnding?.kind == .finished)
+        var doneIndex = SessionIndex(); doneIndex.sessions = [doneRecord]
+        let liveDone = try #require(reader.sessions(roots: [root], processes: [process], index: doneIndex).first)
+        #expect(liveDone.turn?.finished == true)
+        #expect(liveDone.turn?.problem == nil)
+    }
 }

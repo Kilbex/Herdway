@@ -455,8 +455,22 @@ actor DoctorEngine {
             add("context.instr.\(r.path)", sev, .context, r.loadedBy.sorted { $0.rawValue < $1.rawValue }.first, "\(r.displayLabel) is oversized",
                 r.warnings.joined(separator: " ") + " (\(FS.abbreviate(r.path)) · ≈\(Format.tokens(r.tokensEstimate)) tokens on every session start, loaded by \(r.loadedBy.map(\.shortName).sorted().joined(separator: ", ")))", paths: [r.path], fixes: [open(r.path), reveal(r.path)])
         }
-        for r in inv.instructionFiles where !r.missingImports.isEmpty {
-            add("context.imports.\(r.path)", .low, .config, .claude, "Missing @imports in \(URL(fileURLWithPath: r.path).lastPathComponent)", "Claude Code will report these imports as unresolved: \(r.missingImports.joined(separator: ", "))", paths: [r.path], fixes: [open(r.path)])
+        for r in inv.instructionFiles where !r.missingImports.isEmpty && !r.loadedBy.isEmpty {
+            let agent = r.loadedBy.contains(.claude) ? AgentKind.claude
+                : (r.loadedBy.sorted { $0.rawValue < $1.rawValue }.first ?? .claude)
+            let file = URL(fileURLWithPath: r.path).lastPathComponent
+            let title = agent == .antigravity
+                ? "Missing includes in \(file)"
+                : "Missing @imports in \(file)"
+            let detail: String
+            if agent == .antigravity {
+                detail = "Antigravity cannot resolve these includes: \(r.missingImports.joined(separator: ", "))"
+            } else if r.loadedBy.contains(.antigravity) {
+                detail = "Claude Code and Antigravity cannot resolve these imports: \(r.missingImports.joined(separator: ", "))"
+            } else {
+                detail = "Claude Code will report these imports as unresolved: \(r.missingImports.joined(separator: ", "))"
+            }
+            add("context.imports.\(r.path)", .low, .config, agent, title, detail, paths: [r.path], fixes: [open(r.path)])
         }
 
         // ---- MCP ----
@@ -503,7 +517,7 @@ actor DoctorEngine {
             if let b = CapabilityResolver.benchResult(bench[s.id], for: s, requiresFingerprint: inv.capabilityPolicies != nil) {
                 // Not for a result that is the bench's own limit (`isBenchLimit`): that is not a server that failed.
                 if !b.ok, s.enabled, !b.isBenchLimit {
-                    add("mcp.bench.fail.\(s.id)", .high, .performance, s.agent, "Herdway's MCP check failed at \((b.failedStage ?? .initialize).label): \(label)", MCPDiagnosticRedactor.redact(b.error ?? "unknown error", server: s), evidence: b.stderrTail.isEmpty ? [] : [MCPDiagnosticRedactor.redact(String(b.stderrTail.suffix(400)), server: s)], paths: [s.sourceFile], fixes: [open(s.sourceFile)] + disableFix(s, claude: claude))
+                    add("mcp.bench.fail.\(s.id)", .high, .performance, s.agent, "Herdway's MCP check failed at \((b.failedStage ?? .initialize).label): \(label)", MCPDiagnosticRedactor.redact(b.error ?? "unknown error", server: s, environment: environment), evidence: b.stderrTail.isEmpty ? [] : [MCPDiagnosticRedactor.redactTail(b.stderrTail, maxLength: 400, server: s, environment: environment)], paths: [s.sourceFile], fixes: [open(s.sourceFile)] + disableFix(s, claude: claude))
                 } else if b.ok, s.enabled {
                     // Only while it is enabled, as the failure above and every other MCP finding are: the bench result
                     // outlives the switch, so a server the person had just disabled on this finding's advice kept the

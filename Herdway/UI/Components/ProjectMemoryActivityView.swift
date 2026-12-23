@@ -20,26 +20,27 @@ struct ProjectMemoryActivityView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            let ordinaryRows = rows.filter { $0.surface.ordinary }
             Eyebrow(text: "Last 14 days · ordinary sessions", tint: .secondary)
-            activityTable(rows.filter { $0.surface.ordinary })
-            let scripts = MemoryHostActivity.total(rows.filter { $0.surface.ordinary }).scriptSummary
+            activityTable(ordinaryRows)
+            let scripts = MemoryHostActivity.total(ordinaryRows).scriptSummary
             if !scripts.isEmpty {
                 Text("Recall queries by script: " + scripts)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if rows.contains(where: { $0.pickups > 0 }) {
+            if ordinaryRows.contains(where: { $0.pickups > 0 }) {
                 Eyebrow(text: "Pick-up delivery", tint: .secondary)
                     .padding(.top, 2)
-                Table(rows.filter { $0.surface.ordinary }) {
+                Table(ordinaryRows) {
                     TableColumn("Host") { Text($0.surface.title).font(.caption) }.width(min: 90, ideal: 140)
                     TableColumn("Starts after") { Text("\($0.pickups)") }.width(60)
                     TableColumn("Line shown") { Text("\($0.pickupLines)") }.width(70)
                     TableColumn("Called pickup") { Text("\($0.pickupCalls)") }.width(80)
                 }
                 .font(.system(size: 11, design: .monospaced))
-                .frame(height: CGFloat(rows.filter { $0.surface.ordinary }.count) * 34 + 30)
+                .frame(height: CGFloat(ordinaryRows.count) * 34 + 30)
             }
             if rows.contains(where: { !$0.surface.ordinary }) {
                 DisclosureGroup("Non-interactive sessions and unknown hosts") {
@@ -83,7 +84,7 @@ struct ProjectMemoryActivityView: View {
                             .foregroundStyle(.caution)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if status.state == .missing {
-                        Text("Memory did not reach \(status.count) sessions. Restart the agent after connecting; check Connect agents; in Codex Desktop check the session's project folder.")
+                        Text("Memory did not reach \(Format.count(status.count, "session")). Restart the agent after connecting; check Connect agents; in Codex Desktop check the session's project folder.")
                             .font(.caption)
                             .foregroundStyle(.caution)
                             .fixedSize(horizontal: false, vertical: true)

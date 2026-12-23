@@ -19,10 +19,15 @@ struct CapabilityContextControls: View {
     }
 
     @ViewBuilder private var controls: some View {
+        let pickerProjects = Self.pickerProjects(
+            detected: model.inventory.capabilityProjects,
+            additional: model.capabilityBrowser.additionalProjects,
+            selected: model.capabilityContext
+        )
         Picker("Context", selection: $model.capabilityContext) {
             Text("All detected projects").tag(CapabilityContext.all)
             Text("User configuration").tag(CapabilityContext.user)
-            ForEach(Array(Set(model.inventory.capabilityProjects + model.capabilityBrowser.additionalProjects)).sorted(), id: \.self) { path in
+            ForEach(pickerProjects, id: \.self) { path in
                 Text(FS.abbreviate(path)).tag(CapabilityContext.project(path))
             }
         }
@@ -54,6 +59,12 @@ struct CapabilityContextControls: View {
             Task { await model.refreshAll(reason: .manual) }
         }
     }
+
+    nonisolated static func pickerProjects(detected: [String], additional: [String], selected: CapabilityContext) -> [String] {
+        var set = Set(detected + additional)
+        if case .project(let current) = selected { set.insert(current) }
+        return set.sorted()
+    }
 }
 
 struct CapabilitySurfacePicker: View {
@@ -75,20 +86,20 @@ struct CapabilityStateCell: View {
     var attention: Bool? = nil
 
     private var title: String {
-        if let label, label != state.label { return label }
+        if let label, label != state.label { return HerdwayL10n.string(label) }
         switch state.availability {
         case .available:
             switch state.invocation {
-            case .automatic, .nameOnly: return "Available"
-            case .manual: return "Manual only"
-            case .modelOnly: return "Model only"
+            case .automatic, .nameOnly: return HerdwayL10n.string("Available")
+            case .manual: return HerdwayL10n.string("Manual only")
+            case .modelOnly: return HerdwayL10n.string("Model only")
             }
-        case .disabled: return "Disabled"
-        case .overridden: return "Overridden"
-        case .merged: return "Merged"
-        case .needsApproval: return "Needs approval"
-        case .unknown: return "Unknown"
-        case .unavailable: return "Unavailable"
+        case .disabled: return HerdwayL10n.string("Disabled")
+        case .overridden: return HerdwayL10n.string("Overridden")
+        case .merged: return HerdwayL10n.string("Merged")
+        case .needsApproval: return HerdwayL10n.string("Needs approval")
+        case .unknown: return HerdwayL10n.string("Unknown")
+        case .unavailable: return HerdwayL10n.string("Unavailable")
         }
     }
 

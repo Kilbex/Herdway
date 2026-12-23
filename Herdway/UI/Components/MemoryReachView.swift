@@ -11,6 +11,8 @@ struct MemoryReachView: View {
     @State private var days = 14
     @State private var reach: MemoryReach?
     @State private var enabling: MemoryReachRow?
+    @State private var loading = false
+    @State private var exporting = false
     @State private var error: String?
     @State private var reloadRevision = 0
     var body: some View {
@@ -39,6 +41,7 @@ struct MemoryReachView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 if let reach {
+                    let showsAntigravity = reach.rows.contains { $0.antigravity > 0 }
                     VStack(alignment: .leading, spacing: 5) {
                         Text(FigureEmphasis.attributed(
                             "Today’s settings cover \(reach.reached) of \(reach.total) recent ordinary sessions. Tools seen in \(reach.toolsSeen).",
@@ -52,9 +55,15 @@ struct MemoryReachView: View {
                         ))
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        Text("Sessions: Codex / Claude · Claude notes: current path / moved folders")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                        if showsAntigravity {
+                            Text("Sessions: Codex / Claude / Antigravity · Claude notes: current path / moved folders")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        } else {
+                            Text("Sessions: Codex / Claude · Claude notes: current path / moved folders")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
                     }
                     .herdwayCard(radius: Metrics.cardRadius, padding: 14)
 
@@ -68,9 +77,14 @@ struct MemoryReachView: View {
                             }.help(row.path)
                         }.width(min: 150, ideal: 200, max: 260)
                         TableColumn("Sessions") { row in
-                            Text("\(row.sessions) (\(row.codex) / \(row.claude))")
+                            Text(showsAntigravity
+                                 ? "\(row.sessions) (\(row.codex) / \(row.claude) / \(row.antigravity))"
+                                 : "\(row.sessions) (\(row.codex) / \(row.claude))")
                                 .font(.herdwayMono)
-                        }.width(84)
+                                .help(showsAntigravity
+                                      ? "\(AgentKind.codex.shortName) / \(AgentKind.claude.shortName) / \(AgentKind.antigravity.shortName)"
+                                      : "\(AgentKind.codex.shortName) / \(AgentKind.claude.shortName)")
+                        }.width(showsAntigravity ? 104 : 84)
                         TableColumn("Starts after") {
                             Text("\($0.pickups)").font(.herdwayMono)
                         }.width(72).alignment(.numeric)
@@ -100,12 +114,22 @@ struct MemoryReachView: View {
                             .strokeBorder(HerdwayTheme.border, lineWidth: 1)
                             .allowsHitTesting(false)
                     }
-                } else {
+                } else if loading || error == nil {
                     ProgressView("Reading local session counts…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 10) {
+                        Text(error ?? "")
+                            .font(.callout)
+                            .foregroundStyle(.critical)
+                            .textSelection(.enabled)
+                        Button("Try again") { reloadRevision &+= 1 }
+                            .buttonStyle(.bordered)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
-                if let error {
+                if reach != nil, let error {
                     Text(error).font(.callout).foregroundStyle(.critical).textSelection(.enabled)
                 }
             }
@@ -118,6 +142,7 @@ struct MemoryReachView: View {
             HStack(spacing: 10) {
                 Button("Export pilot report…") { Task { await exportReport() } }
                     .buttonStyle(.bordered)
+                    .disabled(exporting)
                 Spacer()
                 Button("Done") { dismiss() }
                     .buttonStyle(.borderedProminent)
@@ -136,6 +161,9 @@ struct MemoryReachView: View {
         }
     }
     private func load() async {
+        loading = true
+        error = nil
+        defer { loading = false }
         do {
             let labels = try await MemoryLabelsStore.shared.load()
             let value = try await client.reach(records: records, days: days, labels: labels)
@@ -143,9 +171,13 @@ struct MemoryReachView: View {
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
     private func exportReport() async {
+        guard !exporting else { return }
         let panel = NSSavePanel(); panel.nameFieldStringValue = "memory-pilot.json"; panel.allowedContentTypes = [.json]
         panel.message = "Export local counts, dates, project names and references."
         guard panel.runModal() == .OK, let destination = panel.url else { return }
+        exporting = true
+        error = nil
+        defer { exporting = false }
         await model.refreshSystemStates()
         do { try await client.exportPilotReport(records: records, days: days, destination: destination, availability: model.availabilityReport(days: days)) }
         catch { self.error = error.localizedDescription }

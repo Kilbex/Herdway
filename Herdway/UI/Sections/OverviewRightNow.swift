@@ -262,7 +262,7 @@ struct NextUpCard: View {
                     HerdwayIllustration(artwork: .welcome, size: 38)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Nothing needs you").font(.herdwaySectionTitle)
-                        Text(model.findings.isEmpty ? "No findings in this scan." : "\(FindingBucket.forAwareness.phrase(model.findingCounts[.forAwareness] ?? 0)) in Doctor.")
+                        Text(Self.quietSummary(findingsCount: model.findings.count, counts: model.findingCounts))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -270,6 +270,18 @@ struct NextUpCard: View {
             }
         }
         .padding(.horizontal, 4)
+    }
+
+    nonisolated static func quietSummary(findingsCount: Int, counts: [FindingBucket: Int]) -> String {
+        guard findingsCount > 0 else { return HerdwayL10n.string("No findings in this scan.") }
+        let remaining = [FindingBucket.whenYouHaveTime, .forAwareness].compactMap { bucket -> String? in
+            let count = counts[bucket] ?? 0
+            return count > 0 ? bucket.phrase(count) : nil
+        }
+        if !remaining.isEmpty {
+            return HerdwayL10n.format("%@ in Doctor.", remaining.joined(separator: " · "))
+        }
+        return HerdwayL10n.string("All findings reviewed in Doctor.")
     }
 }
 

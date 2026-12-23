@@ -13,6 +13,8 @@ struct ProjectMemoryReviewView: View {
     @State private var previewKey: [String] = []
     @State private var showingDetails = false
     @State private var details: String?
+    @State private var detailsError: String?
+    @State private var loadingDetails = false
     @State private var busy = false
     @State private var error: String?
     @State private var result: String?
@@ -167,10 +169,28 @@ struct ProjectMemoryReviewView: View {
             }
             if showingDetails {
                 ScrollView {
-                    Text(details ?? "Reading details…")
-                        .font(.system(size: 11, design: .monospaced))
-                        .textSelection(.enabled)
+                    if let details {
+                        Text(details)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if let detailsError {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(detailsError)
+                                .font(.caption)
+                                .foregroundStyle(.critical)
+                                .textSelection(.enabled)
+                            Button("Try again") { Task { await loadDetails() } }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if loadingDetails {
+                        Text("Reading details…")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 .frame(maxHeight: 170)
                 .herdwayWell(radius: Metrics.tileRadius, padding: 10)
@@ -280,10 +300,18 @@ struct ProjectMemoryReviewView: View {
     private func loadDetails() async {
         guard showingDetails, let selected else { return }
         details = nil
+        detailsError = nil
+        loadingDetails = true
+        defer { loadingDetails = false }
         do {
             let item = try await client.memory(path: path, reference: selected)
             let evidence = try await client.evidence(path: path, item: item)
             if !Task.isCancelled, self.selected == selected { details = item.summary + "\n\n" + item.content + "\n\n" + evidence }
-        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        } catch {
+            if !Task.isCancelled, self.selected == selected {
+                detailsError = error.localizedDescription
+                self.error = error.localizedDescription
+            }
+        }
     }
 }

@@ -1,5 +1,7 @@
 import Testing
 import Foundation
+import MemoPierKit
+import MemoPierWire
 @testable import Herdway
 
 // MARK: - What the interface says, and what its controls actually do
@@ -106,5 +108,106 @@ struct InterfaceSweepTests {
 
         // Only a row that knows better overrides the three generic sentences; every other row still uses them.
         #expect(shallowRows.filter { $0.agreementDetail != nil }.count == 1)
+    }
+
+    /// Project memory member discovery and recovery pre-selection canonicalize paths so `/tmp`, `/var`,
+    /// and symlinked folders match MemoPier's `Wire.canonical` roots and bindings.
+    @Test func projectMemoryPathMatchingCanonicalizesSymlinksAndPreservesUnavailableFollowFolders() throws {
+        let root = TestSandbox.tempDirectory("memory-canonical-match")
+        let realParent = root.appending(path: "real-parent")
+        let realChild = realParent.appending(path: "member-child")
+        try FileManager.default.createDirectory(at: realChild, withIntermediateDirectories: true)
+        let linkParent = root.appending(path: "link-parent")
+        try FileManager.default.createSymbolicLink(at: linkParent, withDestinationURL: realParent)
+
+        func managed(id: String, rootPath: String, enabled: Bool = true) throws -> ManagedProject {
+            let canonical = Wire.canonical(rootPath)
+            let payload: [String: Any] = [
+                "id": id,
+                "root": canonical,
+                "enabled": enabled,
+                "initialized": true,
+                "bindings": [["path": canonical, "identity": "id-\(id)"]],
+                "storeIdentity": "store-\(id)",
+                "generation": 1,
+            ]
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            return try JSONDecoder().decode(ManagedProject.self, from: data)
+        }
+
+        let parent = try managed(id: "proj_parent", rootPath: realParent.path)
+        let child = try managed(id: "proj_child", rootPath: realChild.path)
+        let outside = try managed(id: "proj_other", rootPath: root.appending(path: "elsewhere").path)
+
+        let members = ProjectMemorySettingsView.candidateMembers(
+            from: [parent, child, outside],
+            path: linkParent.path,
+            ownProject: parent,
+            selectedMembers: []
+        )
+        #expect(members.map(\.id) == ["proj_child"])
+
+        #expect(ProjectMemoryRecoveryView.initialSelection(in: [outside, parent], for: linkParent.path) == "proj_parent")
+
+        let merged = ProjectMemorySettingsView.mergedImportFolders(
+            importable: [ClaudeImportFolder(path: "/a/present", entries: 3, current: true, available: true)],
+            selectedFolders: ["/a/present", "/a/missing"]
+        )
+        #expect(merged.map(\.path) == ["/a/present", "/a/missing"])
+        #expect(merged.last?.available == false)
+    }
+
+    /// Sorting Sessions by Files with `hideChildRuns` must sort `fileEditsUnread == true` ("—") below read zero-file rows.
+    @Test func sessionsFilesSortKeepsUnreadRecordsBelowZeroChangeRows() {
+        func record(_ id: String, edits: [String: FileEditTally]?, unread: Bool? = nil, treeCount: Int? = nil) -> SessionRecord {
+            var r = SessionRecord(
+                agent: .claude, sessionId: id, projectPath: "/p", title: id, firstPrompt: "",
+                startedAt: nil, endedAt: Date(timeIntervalSince1970: 1_790_000_000), models: [],
+                usage: TokenUsage(), costEstimate: nil, turns: 1, userMessages: 1, toolCalls: [:],
+                toolResultChars: [:], skillsInvoked: [:], agentsSpawned: [:], commandsInvoked: [:],
+                firstTurnContextTokens: nil, lastContextTokens: nil, contextWindow: nil,
+                transcriptPath: "/t/\(id)", transcriptBytes: 1, cliVersion: nil, gitBranch: nil,
+                isSubagent: false, source: nil, resumeCommand: nil
+            )
+            r.fileEdits = edits
+            r.fileEditsUnread = unread
+            r.filesChangedInTree = treeCount
+            return r
+        }
+
+        let unreadWithRawEdits = record("unread", edits: [:], unread: true, treeCount: nil)
+        let zeroRead = record("zero", edits: [:], unread: nil, treeCount: 0)
+        let twoRead = record("two", edits: [:], unread: nil, treeCount: 2)
+        let ordered = SessionsView.rows(
+            [unreadWithRawEdits, twoRead, zeroRead],
+            search: "", agent: nil, hideChildRuns: true,
+            sortOrder: [KeyPathComparator(\SessionRecord.filesChanged, comparator: OptionalIntComparator(), order: .reverse)]
+        )
+        #expect(ordered.map(\.sessionId) == ["two", "zero", "unread"])
+    }
+
+    /// Small UI copy, label, picker-tag, and excerpt edge cases stay accurate.
+    @Test func inspectorCopyQuietSummaryPickerTagsAndExcerptsHandleEdgeCases() {
+        let onNote = PluginInspector.claudeProjectPolicyNote(isAvailable: true)
+        let offNote = PluginInspector.claudeProjectPolicyNote(isAvailable: false)
+        #expect(onNote.contains("turns this plugin on") && onNote.contains("false"))
+        #expect(offNote.contains("turns this plugin off") && offNote.contains("true"))
+
+        #expect(NextUpCard.quietSummary(findingsCount: 0, counts: [:]) == "No findings in this scan.")
+        #expect(NextUpCard.quietSummary(findingsCount: 2, counts: [.forAwareness: 2]) == "2 for awareness in Doctor.")
+        #expect(NextUpCard.quietSummary(findingsCount: 2, counts: [.whenYouHaveTime: 2]) == "2 when you have time in Doctor.")
+        #expect(NextUpCard.quietSummary(findingsCount: 3, counts: [:]) == "All findings reviewed in Doctor.")
+
+        #expect(SessionRecordsPane.commandBadgeLabel(for: .antigravity) == "run_command")
+        #expect(SessionRecordsPane.commandSpokenLabel(for: .antigravity) == "Command")
+
+        let pickerPaths = CapabilityContextControls.pickerProjects(
+            detected: ["/a"], additional: ["/b"], selected: .project("/c")
+        )
+        #expect(pickerPaths == ["/a", "/b", "/c"])
+
+        let longURL = "— " + String(repeating: "a", count: 200)
+        let excerpt = LastReplyView.excerpt(longURL, limit: 60)
+        #expect(excerpt.count >= 50 && excerpt != "…")
     }
 }

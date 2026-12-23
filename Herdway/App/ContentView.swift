@@ -12,14 +12,15 @@ struct ContentView: View {
     private struct PaletteSource: Equatable {
         var inventory: UInt64
         var sessions: UInt64
+        var language: HerdwayLanguage
     }
-    private static let basePalette = PaletteCatalog(items: PaletteCatalog.destinations + PaletteCatalog.commands)
-    @State private var paletteCatalog = Self.basePalette
+    private static var basePalette: PaletteCatalog { PaletteCatalog(items: PaletteCatalog.destinations + PaletteCatalog.commands) }
+    @State private var paletteCatalog = PaletteCatalog(items: PaletteCatalog.destinations + PaletteCatalog.commands)
     @State private var loadedPaletteSource: PaletteSource?
 
     private var paletteSource: PaletteSource? {
         guard model.showQuickNavigation else { return nil }
-        return PaletteSource(inventory: model.inventoryRevision, sessions: model.sessionState.version)
+        return PaletteSource(inventory: model.inventoryRevision, sessions: model.sessionState.version, language: model.activeLanguage)
     }
 
     private var selection: Binding<SidebarSection?> {
@@ -117,9 +118,14 @@ struct ContentView: View {
                 loadedPaletteSource = nil
                 return
             }
-            let inventory = model.inventory, sessions = model.sessions.sessions
+            let inventory = model.inventory, sessions = model.sessions.sessions, language = paletteSource.language
+            if loadedPaletteSource?.language != language {
+                paletteCatalog = HerdwayLocalization.withLanguage(language) { Self.basePalette }
+            }
             let work = Task.detached(priority: .userInitiated) {
-                PaletteCatalog.build(inventory: inventory, sessions: sessions)
+                HerdwayLocalization.withLanguage(language) {
+                    PaletteCatalog.build(inventory: inventory, sessions: sessions)
+                }
             }
             let catalog = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled, self.paletteSource == paletteSource else { return }

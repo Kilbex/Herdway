@@ -453,29 +453,45 @@ struct ForecastSessionIndexTests {
         #expect(f.measuredFirstTurn.suffix(2) == [8_001, 8_002])
     }
 
-    /// The shape assertion, not a promise about any particular Mac: 300 projects × 2 agents × 600 candidate
-    /// sessions is 360,000 URL round-trips under the old expression, measured at roughly a second. Indexed, it
-    /// is 600. The budget is loose enough to survive a busy machine and tight enough that the quadratic shape
-    /// cannot come back unnoticed.
+    /// The shape assertion, not a promise about any particular Mac: 400 projects × 2 agents × 800 candidate
+    /// sessions is 640,000 URL round-trips under the old quadratic expression (~1.9 s locally in Debug), while
+    /// indexed it is O(pairs + sessions) (~0.09 s). Checking both an absolute ceiling and scaling from 100→400
+    /// projects (4× linear vs 16× quadratic) with `ContinuousClock` survives shared CI runner jitter without
+    /// letting a quadratic regression slip past.
     @Test func theJoinIsNotQuadraticInPairsTimesSessions() throws {
-        let projects = (0..<300).map { project("/var/data/p\($0)") }
-        var records: [SessionRecord] = []
-        for i in 0..<600 {
-            records.append(session("s\(i)", project: "/var/data/p\(i % 300)", firstTurn: 20_000 + i, startedAt: t0.addingTimeInterval(Double(i))))
-            records.append(session("c\(i)", agent: .codex, project: "/var/data/p\(i % 300)", firstTurn: 30_000 + i, startedAt: t0.addingTimeInterval(Double(i))))
+        func run(projectCount: Int) -> (count: Int, seconds: Double) {
+            let projects = (0..<projectCount).map { project("/var/data/p\($0)") }
+            var records: [SessionRecord] = []
+            let perAgent = projectCount * 2
+            records.reserveCapacity(perAgent * 2)
+            for i in 0..<perAgent {
+                records.append(session("s\(i)", project: "/var/data/p\(i % projectCount)", firstTurn: 20_000 + i, startedAt: t0.addingTimeInterval(Double(i))))
+                records.append(session("c\(i)", agent: .codex, project: "/var/data/p\(i % projectCount)", firstTurn: 30_000 + i, startedAt: t0.addingTimeInterval(Double(i))))
+            }
+            var idx = SessionIndex()
+            idx.sessions = records
+            let clock = ContinuousClock()
+            var count = 0
+            let duration = clock.measure {
+                count = forecast(projects, sessions: idx).count
+            }
+            let seconds = Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+            return (count, seconds)
         }
-        var idx = SessionIndex()
-        idx.sessions = records
 
-        let started = Date()
-        let out = forecast(projects, sessions: idx)
-        let elapsed = Date().timeIntervalSince(started)
+        // Warm up one-time static initialization before timing.
+        _ = run(projectCount: 1)
 
-        #expect(out.count == 600)
-        // Measured on this Mac, Debug: 0.03 s indexed against 1.05 s with the old per-pair filter. The budget
-        // sits an order of magnitude below the old number and six times above the new one, so a busy machine
-        // does not fail it and the quadratic shape cannot come back unnoticed.
-        #expect(elapsed < 0.2, "the session join took \(String(format: "%.3f", elapsed)) s for 600 pairs × 1,200 records")
+        let small = run(projectCount: 100)
+        let large = run(projectCount: 400)
+
+        #expect(small.count == 200)
+        #expect(large.count == 800)
+        // 4× projects and 4× sessions is 4× work linearly, 16× quadratically.
+        #expect(large.seconds < 1.0,
+                "the session join took \(String(format: "%.3f", large.seconds)) s for 800 pairs × 1,600 records")
+        #expect(large.seconds < max(small.seconds * 10.0, 0.5),
+                "the session join scaled super-linearly: 100 projects=\(String(format: "%.3f", small.seconds)) s, 400 projects=\(String(format: "%.3f", large.seconds)) s")
     }
 }
 

@@ -122,7 +122,7 @@ actor InventoryScanner {
         }
         for f in [claude.stateFile.path, opencode.configPath, antigravity.mcpConfigFile.path, antigravity.hooksFile.path] where FS.exists(URL(fileURLWithPath: f)) {
             // An empty file is how Antigravity leaves `mcp_config.json` until a server is added (0 bytes here, 2026-10-04).
-            if FS.fileSize(URL(fileURLWithPath: f)) == 0 { continue }
+            if FS.targetFileSize(URL(fileURLWithPath: f)) == 0 { continue }
             if let err = JSONC.validationError(at: URL(fileURLWithPath: f)) { inv.warnings.append("\(FS.abbreviate(f)) is not valid JSON: \(err)") }
         }
 
@@ -221,8 +221,7 @@ actor InventoryScanner {
         let skillContent = SkillContentCache(previousDirectories: skillDirectorySnapshots)
         var declaredSkills: [SkillRecord] = [], declarationIssues: [CapabilityPolicy] = []
         if installed.contains(.antigravity) {
-            let declarations: [(URL, String?)] = [(antigravity.home, nil)] + projects.keys.sorted().map { (URL(fileURLWithPath: $0).appending(path: ".agents"), $0) }
-            for (base, project) in declarations {
+            for (base, project) in Self.antigravityDeclarationRoots(home: antigravity.home, projects: Array(projects.keys)) {
                 let scope: ConfigScope = project == nil ? .user : .project
                 let skills = AntigravityDeclarations.read(base.appending(path: "skills.json"), project: project)
                 declarationIssues += skills.issues
@@ -257,24 +256,7 @@ actor InventoryScanner {
         inv.skills = SkillScanner.mergeBindings(skills).sorted { ($0.name.lowercased(), $0.path) < ($1.name.lowercased(), $1.path) }
         inv.strays += strays
 
-        // Merge duplicate instruction records by normalized path so OpenCode-referenced files do not
-        // drop project scope or other agents' `loadedBy` flags discovered in later project scans.
-        var mergedInstr: [InstructionFileRecord] = []
-        var instrIndexByPath: [String: Int] = [:]
-        for record in inv.instructionFiles {
-            let key = URL(fileURLWithPath: record.path).standardizedFileURL.path
-            if let idx = instrIndexByPath[key] {
-                mergedInstr[idx].loadedBy.formUnion(record.loadedBy)
-                if mergedInstr[idx].projectPath == nil, let projectPath = record.projectPath {
-                    mergedInstr[idx].projectPath = projectPath
-                    mergedInstr[idx].kind = record.kind
-                }
-            } else {
-                instrIndexByPath[key] = mergedInstr.count
-                mergedInstr.append(record)
-            }
-        }
-        inv.instructionFiles = mergedInstr
+        inv.instructionFiles = Self.mergeInstructionFiles(inv.instructionFiles)
         var seenMCP = Set<String>()
         inv.mcpServers = inv.mcpServers.filter { seenMCP.insert($0.id).inserted }
         var seenHooks = Set<String>()
@@ -299,6 +281,54 @@ actor InventoryScanner {
     }
 
     // MARK: Agent statuses
+
+    /// All Antigravity roots that may declare `skills.json` / `plugins.json`: the global config root plus
+    /// every workspace root spelling (`.agents`, `.agent`, `_agents`, `_agent`) for each known project.
+    nonisolated static func antigravityDeclarationRoots(home: URL, projects: [String]) -> [(URL, String?)] {
+        [(home, nil)] + projects.sorted().flatMap { project in
+            let root = URL(fileURLWithPath: project)
+            return AntigravityLayout.workspaceRoots.map { (root.appending(path: $0), project) }
+        }
+    }
+
+    /// Merges duplicate instruction records by normalized path while preserving project-specific
+    /// `warnings`, `imports`, `missingImports`, `loadPolicy`, and global OpenCode membership.
+    nonisolated static func mergeInstructionFiles(_ records: [InstructionFileRecord]) -> [InstructionFileRecord] {
+        var mergedInstr: [InstructionFileRecord] = []
+        var instrIndexByPath: [String: Int] = [:]
+        for record in records {
+            let key = URL(fileURLWithPath: record.path).standardizedFileURL.path
+            if let idx = instrIndexByPath[key] {
+                let existing = mergedInstr[idx]
+                let combinedLoadedBy = existing.loadedBy.union(record.loadedBy)
+                let isGlobalOpenCode = existing.isGlobalOpenCodeInstruction == true
+                    || record.isGlobalOpenCodeInstruction == true
+                    || existing.kind == .opencodeInstruction
+                    || record.kind == .opencodeInstruction
+                let (base, other) = (existing.projectPath == nil && record.projectPath != nil)
+                    ? (record, existing)
+                    : (existing, record)
+                var merged = base
+                merged.loadedBy = combinedLoadedBy
+                if isGlobalOpenCode { merged.isGlobalOpenCodeInstruction = true }
+                for warning in other.warnings where !merged.warnings.contains(warning) {
+                    merged.warnings.append(warning)
+                }
+                for imp in other.imports where !merged.imports.contains(imp) {
+                    merged.imports.append(imp)
+                }
+                for missing in other.missingImports where !merged.missingImports.contains(missing) {
+                    merged.missingImports.append(missing)
+                }
+                if merged.description == nil { merged.description = other.description }
+                mergedInstr[idx] = merged
+            } else {
+                instrIndexByPath[key] = mergedInstr.count
+                mergedInstr.append(record)
+            }
+        }
+        return mergedInstr
+    }
 
     private func agentStatuses() async -> [AgentStatus] {
         loadVersionCache()
@@ -824,7 +854,10 @@ actor InventoryScanner {
                                             skillCount: 0, agentCount: 0, commandCount: 0, hookCount: 0, mcpServerCount: 0, description: nil, usageCount: 0, lastUsed: nil, modified: nil, isCached: false, issues: []))
         }
         for p in opencode.config.stringArray("instructions") ?? [] where !p.contains("*") {
-            if let r = InstructionScanner.record(URL(fileURLWithPath: FS.expandTilde(p)), kind: .opencodeInstruction, loadedBy: [.opencode], projectPath: nil) { inv.instructionFiles.append(r) }
+            if var r = InstructionScanner.record(URL(fileURLWithPath: FS.expandTilde(p)), kind: .opencodeInstruction, loadedBy: [.opencode], projectPath: nil) {
+                r.isGlobalOpenCodeInstruction = true
+                inv.instructionFiles.append(r)
+            }
         }
         // The global rules file every OpenCode session loads: the first of these that exists (1.14.29, `Instruction`'s
         // system paths). None was inventoried, so OpenCode's forecast left it out and no table named it. The user's
@@ -837,7 +870,9 @@ actor InventoryScanner {
         if let file = global.first(where: { FS.exists($0) && !FS.isDirectory($0) }) {
             if let i = inv.instructionFiles.firstIndex(where: { $0.path == file.path }) {
                 inv.instructionFiles[i].loadedBy.insert(.opencode)
-            } else if let r = InstructionScanner.record(file, kind: .opencodeInstruction, loadedBy: [.opencode], projectPath: nil) {
+                inv.instructionFiles[i].isGlobalOpenCodeInstruction = true
+            } else if var r = InstructionScanner.record(file, kind: .opencodeInstruction, loadedBy: [.opencode], projectPath: nil) {
+                r.isGlobalOpenCodeInstruction = true
                 inv.instructionFiles.append(r)
             }
         }

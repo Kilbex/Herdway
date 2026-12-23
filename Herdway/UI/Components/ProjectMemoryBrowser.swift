@@ -31,6 +31,7 @@ struct ProjectMemoryBrowser: View {
                     Text("User").tag("user")
                     Text("Claude Code").tag("claude-code")
                     Text("Codex").tag("codex")
+                    Text("Antigravity").tag("antigravity")
                 }
                 .frame(maxWidth: 170)
                 Button("Add memory", systemImage: "plus") { selection = "new" }

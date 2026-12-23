@@ -479,4 +479,81 @@ extension MemoryActivityTests {
         #expect(read?["antigravity_to_claude"]?.number == 0)
         #expect(counts["continue_launches"]?["antigravity_to_codex"]?.number == 0)
     }
+
+    @Test func codexHookPrependedPickupLineAndNotesOnlyHookAreObserved() throws {
+        let pickup = "Claude Code worked in this project 10 min ago. " + AgentSurface.pickupMarker
+        let combined: [String: Any] = [
+            "type": "response_item",
+            "payload": ["type": "message", "role": "developer", "content": pickup + "\n\n" + AgentSurface.guidanceMarker]
+        ]
+        var reader = MemoryActivityReader()
+        reader.consume(try JSONSerialization.data(withJSONObject: combined), agent: .codex)
+        #expect(reader.delivery.startupText == true)
+        #expect(reader.delivery.pickupLine == true)
+
+        // Notes-only folders emit only the pickup line (no "memopier" or "Project Memory" substring).
+        let notesOnly: [String: Any] = [
+            "type": "response_item",
+            "payload": ["type": "message", "role": "developer", "content": pickup]
+        ]
+        var notesReader = MemoryActivityReader()
+        notesReader.consume(try JSONSerialization.data(withJSONObject: notesOnly), agent: .codex)
+        #expect(notesReader.delivery.pickupLine == true)
+        #expect(notesReader.delivery.startupText == nil)
+    }
+
+    @Test func crossCheckMatchesRedactedNormalizedAndLongRecallQueries() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let longBody = String(repeating: "context ", count: 220) // > 1,024 chars, <= 4,096 bytes
+        let rawQuery = "\u{FEFF}Check Authorization: Bearer topsecret_token_1234567890\r\n" + longBody
+        let auditQuery = MemoryCrossCheck.normalizedAuditQuery(rawQuery)
+        #expect(!auditQuery.contains("topsecret_token_1234567890"))
+        #expect(!auditQuery.contains("\r\n"))
+        #expect(!auditQuery.hasPrefix("\u{FEFF}"))
+
+        // Verify MemoryActivityReader keeps queries past 1,024 chars up to 4,096 chars.
+        let toolLine: [String: Any] = [
+            "type": "event_msg",
+            "timestamp": now.timeIntervalSince1970,
+            "payload": [
+                "item": [
+                    "id": "call-long",
+                    "type": "McpToolCall",
+                    "server": "memopier",
+                    "tool": "recall",
+                    "arguments": ["query": rawQuery],
+                    "result": ["content": [["type": "text", "text": "No project memory matches."]]]
+                ]
+            ]
+        ]
+        var reader = MemoryActivityReader()
+        reader.keepQueries = true
+        reader.consume(try JSONSerialization.data(withJSONObject: toolLine), agent: .codex)
+        let extracted = try #require(reader.queries["call-long"])
+        #expect(extracted.count > 1_024)
+        #expect(extracted.contains("\r\n"))
+        #expect(extracted.hasSuffix(longBody))
+
+        var row = session("cross-normalized", agent: .codex, at: now)
+        row.memoryCalls = [MemoryCall(id: "call-long", tool: "recall", at: now, outcome: "unknown")]
+        let event = MemoryJSON.object([
+            "operation": .string("read.recall"),
+            "actor": .string("codex"),
+            "timestamp": .number(now.timeIntervalSince1970),
+            "detail": .object([
+                "query": .string(auditQuery),
+                "ranker": .string("lex2"),
+                "strong_count": .number(2),
+                "weak_count": .number(1),
+                "returned": .array([.string("mem_0123456789abcdef")])
+            ])
+        ])
+        for candidate in [extracted, rawQuery] {
+            let check = MemoryCrossCheck.build(events: [event], records: [row], queries: [row.id + "|call-long": candidate])
+            #expect(check.unmatchedEngine == 0)
+            #expect(check.unmatchedSessions == 0)
+            let corrected = try #require(check.corrected[row.id + "|call-long"])
+            #expect(corrected.ranker == "lex2" && corrected.strongCount == 2 && corrected.weakCount == 1)
+        }
+    }
 }

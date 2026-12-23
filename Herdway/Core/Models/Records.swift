@@ -266,6 +266,9 @@ struct InstructionFileRecord: Identifiable, Codable, Hashable, Sendable {
     /// The file is there and an agent will load it, but Herdway's own read did not return in time. Its size and
     /// token estimate are zero because they are unknown, not because the file is empty.
     var unreadable: Bool = false
+    /// True when OpenCode loads this file globally (from `~/.config/opencode/opencode.json` `"instructions"` or
+    /// its global rules file), even if the same file is also deduplicated against a project instruction record.
+    var isGlobalOpenCodeInstruction: Bool? = nil
 
     /// How to name this file in one phrase, without saying its name twice.
     ///

@@ -1,10 +1,20 @@
 import Foundation
 import MemoPierKit
+import MemoPierWire
 
 struct MemoryCrossCheck: Sendable {
     var engine = 0, sessions = 0, unmatchedEngine = 0, unmatchedSessions = 0, probes = 0
     var corrected: [String: MemoryCall] = [:]
     var summary: String { "Engine counted \(engine) recalls; session records show \(sessions). Unmatched: \(unmatchedEngine) engine, \(unmatchedSessions) session; \(probes) probe recalls." }
+    /// Applies the same normalization and secret redaction MemoPier runs when recording `read.recall` audit entries.
+    static func normalizedAuditQuery(_ query: String) -> String {
+        var text = query.replacingOccurrences(of: "\r\n", with: "\n")
+        if text.unicodeScalars.first == "\u{FEFF}" {
+            text = String(String.UnicodeScalarView(text.unicodeScalars.dropFirst()))
+        }
+        return TextSafety.clean(TextSafety.redact(text))
+    }
+
     static func build(events: [MemoryJSON], records: [SessionRecord], queries: [String: String]) -> Self {
         var result = Self()
         let opens = events.filter { $0["operation"] == .string("session.open") }
@@ -28,9 +38,11 @@ struct MemoryCrossCheck: Sendable {
                     // explicit on-demand read. No query enters the cache.
                     result.corrected[key] = corrected
                 }
-                guard let query = queries[key], let at = call.at, let index = engine.indices.first(where: { index in
+                guard let query = queries[key], let at = call.at else { result.unmatchedSessions += 1; continue }
+                let normalized = normalizedAuditQuery(query)
+                guard let index = engine.indices.first(where: { index in
                     !used.contains(index) && engine[index]["actor"]?.string == (session.agent == .claude ? "claude-code" : session.agent.rawValue)
-                        && engine[index]["detail"]?["query"]?.string == query
+                        && engine[index]["detail"]?["query"]?.string == normalized
                         && abs((engine[index]["timestamp"]?.number ?? 0) - at.timeIntervalSince1970) <= 5
                 }) else { result.unmatchedSessions += 1; continue }
                 used.insert(index)

@@ -88,7 +88,7 @@ struct AgentsView: View {
                             .font(.callout.weight(.medium))
                             .foregroundStyle(a.isInstalled ? .primary : .secondary)
                             .lineLimit(1)
-                        Text(a.isInstalled ? (a.version.map { "v\($0)" } ?? "Installed") : "Not installed")
+                        Text(a.isInstalled ? (a.version.map { "v\($0)" } ?? HerdwayL10n.string("Installed")) : HerdwayL10n.string("Not installed"))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -213,7 +213,7 @@ private struct AgentDetail: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(kind.displayName).font(.herdwayPageTitle)
-                Text(status.isInstalled ? (status.version.map { "Installed · v\($0)" } ?? "Installed") : "Not installed")
+                Text(status.isInstalled ? (status.version.map { HerdwayL10n.format("Installed · v%@", $0) } ?? HerdwayL10n.string("Installed")) : HerdwayL10n.string("Not installed"))
                     .font(.callout).foregroundStyle(.secondary)
                 if let verified = VerifiedVersions.entry(for: kind, cliPath: status.cliPath) {
                     Text("Readers verified on v\(verified.version) (\(verified.verifiedOn))")
@@ -310,11 +310,11 @@ private struct AgentDetail: View {
         let sessionsHelp = depth?.detail ?? (model.state(.sessions, hasValue: false) == .scanning
                                              ? ScanCopy.scanning(.sessions)
                                              : "Nothing from \(kind.displayName) inside the history window.")
-        let period = tally.indexedSpanDays.map { "\($0)d indexed" } ?? "All indexed"
+        let period = tally.indexedSpanDays.map { "\($0)d indexed" } ?? HerdwayL10n.string("All indexed")
         let runs = tally.children > 0 ? " · \(Format.count(tally.children, "spawned run"))" : ""
         let tokens = tally.usageRecorded > 0 ? Format.tokens(tally.tokens) : "—"
-        let coverage = tally.usageRecorded == 0 ? "Not recorded"
-            : tally.usageUnrecorded + tally.usagePartial > 0 ? "Recorded subset" : "Includes spawned runs"
+        let coverage = tally.usageRecorded == 0 ? HerdwayL10n.string("Not recorded")
+            : tally.usageUnrecorded + tally.usagePartial > 0 ? HerdwayL10n.string("Recorded subset") : HerdwayL10n.string("Includes spawned runs")
 
         return VStack(alignment: .leading, spacing: 10) {
             Text("Activity").font(.herdwaySectionTitle)
@@ -329,7 +329,7 @@ private struct AgentDetail: View {
 
     private func reading(_ title: String, value: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.callout).foregroundStyle(.secondary)
+            Text(HerdwayL10n.string(title)).font(.callout).foregroundStyle(.secondary)
             Text(value).font(.title3.weight(.medium).monospacedDigit())
             if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
         }

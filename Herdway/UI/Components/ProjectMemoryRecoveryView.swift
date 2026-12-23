@@ -1,5 +1,6 @@
 import AppKit
 import MemoPierKit
+import MemoPierWire
 import SwiftUI
 
 struct ProjectMemoryRecoveryView: View {
@@ -123,7 +124,7 @@ struct ProjectMemoryRecoveryView: View {
                 let loaded = try await client.recoveryProjects()
                 guard !Task.isCancelled else { return }
                 projects = loaded
-                selected = loaded.first { $0.bindings.contains { $0.path == path } }?.id ?? ""
+                selected = Self.initialSelection(in: loaded, for: path)
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
@@ -159,5 +160,13 @@ struct ProjectMemoryRecoveryView: View {
             plan = nil
             message = "Recovered to \(project.root). Open that project and enable Project Memory when ready."
         } catch { self.error = error.localizedDescription; plan = nil }
+    }
+
+    nonisolated static func initialSelection(in projects: [ManagedProject], for path: String) -> String {
+        let canonical = Wire.canonical(path)
+        return projects.first { project in
+            Wire.canonical(project.root) == canonical
+                || project.bindings.contains { $0.path == canonical || $0.path == path || Wire.canonical($0.path) == canonical }
+        }?.id ?? ""
     }
 }

@@ -134,7 +134,12 @@ struct HerdwayApp: App {
                 .onAppear { model.setMenuPopoverVisible(true) }
                 .onDisappear { model.setMenuPopoverVisible(false) }
         } label: {
-            if model.privacyMode { Label("Herdway · Privacy Mode", systemImage: "eye.slash") } else { MenuBarQuotaLabel().environmentObject(model).environment(\.locale, model.activeLocale) }
+            if model.privacyMode {
+                Label("Herdway · Privacy Mode", systemImage: "eye.slash")
+                    .environment(\.locale, model.activeLocale)
+            } else {
+                MenuBarQuotaLabel().environmentObject(model).environment(\.locale, model.activeLocale)
+            }
         }
         .menuBarExtraStyle(.window)
     }

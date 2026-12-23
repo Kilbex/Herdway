@@ -410,7 +410,7 @@ struct SessionRecordsPane: View {
             case .endings:
                 PassageSpeakerBadge(speaker: .agent, agent: session.agent, isChild: session.isChild).frame(width: 132, alignment: .leading)
             case .commands:
-                PassageSpeakerBadge(speaker: .toolCall(session.agent == .codex ? "command" : "Bash"), agent: session.agent, isChild: session.isChild)
+                PassageSpeakerBadge(speaker: .toolCall(Self.commandBadgeLabel(for: session.agent)), agent: session.agent, isChild: session.isChild)
                     .frame(width: 132, alignment: .leading)
             case .edits:
                 // A file's changes are `SessionEditsPane`'s; this pane is never given them.
@@ -458,6 +458,21 @@ struct SessionRecordsPane: View {
         return words.read.contains(line) ? "\(agent.displayName) wrote no words with this record." : "This record no longer carries a sentence."
     }
 
+    nonisolated static func commandBadgeLabel(for agent: AgentKind) -> String {
+        switch agent {
+        case .codex: "command"
+        case .antigravity: "run_command"
+        default: "Bash"
+        }
+    }
+
+    nonisolated static func commandSpokenLabel(for agent: AgentKind) -> String {
+        switch agent {
+        case .codex, .antigravity: "Command"
+        default: "Bash"
+        }
+    }
+
     /// What VoiceOver reads for one record of the pane: who wrote it, what it said or asked to run, where, and when.
     nonisolated static func spoken(session: SessionRecord, focus: RecordFocus, line: Int, words: RecordWords) -> String {
         var parts: [String] = []
@@ -465,7 +480,7 @@ struct SessionRecordsPane: View {
         case .endings:
             parts = [session.agent.displayName, sentence(at: line, words: words, agent: session.agent)]
         case .commands(let kind):
-            parts = [session.agent == .codex ? "Command" : "Bash"] + (words.commands[line] ?? [])
+            parts = [commandSpokenLabel(for: session.agent)] + (words.commands[line] ?? [])
             let targets = words.targets(of: kind, at: line, session: session)
             if !targets.isEmpty {
                 parts.append(targets.map { "\($0.text.isEmpty ? "(from its input)" : $0.text) — \($0.place.label)" }.joined(separator: " · "))
@@ -537,9 +552,9 @@ struct ExactListChip: View {
                 Text(label).font(.callout.weight(.semibold))
                 Text(Format.count(count, "session")).font(.caption).foregroundStyle(.secondary)
             }
+            .accessibilityElement(children: .combine)
             Button("Show every session", action: onClear).buttonStyle(.inlineLink).font(.caption)
             Spacer(minLength: 0)
         }
-        .accessibilityElement(children: .combine)
     }
 }

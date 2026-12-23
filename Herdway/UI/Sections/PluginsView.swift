@@ -116,10 +116,10 @@ struct PluginInspector: View {
                             }
                         }
                     case .claude where state.policyScope == .project:
-                        // Claude Code lets a project override the user's own settings, so a `false` in
-                        // ~/.claude/settings.json is not a switch here: it was written, reported as done, and the plugin
-                        // stayed on in that project. The opt-out it documents goes in the project's own local file.
-                        Text("A project's .claude/settings.json turns this plugin on, and Claude Code lets a project override your own settings, so switching it off in ~/.claude/settings.json would change nothing there. Set it to false in that project's .claude/settings.local.json.")
+                        // Claude Code lets a project override the user's own settings, so editing
+                        // ~/.claude/settings.json does not override a project-level setting. Direct
+                        // the user to the project's own local settings file.
+                        Text(Self.claudeProjectPolicyNote(isAvailable: state.isAvailable))
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     case .claude:
                         Button(state.isAvailable ? "Disable" : "Enable") { model.propose(FixAction(label: "\(state.isAvailable ? "Disable" : "Enable") plugin \(plugin.identifier)", kind: .claudePluginEnabled(identifier: plugin.identifier, enabled: !state.isAvailable))) }
@@ -188,6 +188,12 @@ struct PluginInspector: View {
     /// The same failure awaits a plugin whose state the file does not decide at all (`configSwitches`): an
     /// account-installed plugin, whose entry Codex ignores in favour of the account, and an `openai-curated` one
     /// while Codex drops those entries for the account's catalog.
+    nonisolated static func claudeProjectPolicyNote(isAvailable: Bool) -> String {
+        isAvailable
+            ? "A project's .claude/settings.json turns this plugin on, and Claude Code lets a project override your own settings, so switching it off in ~/.claude/settings.json would change nothing there. Set it to false in that project's .claude/settings.local.json."
+            : "A project's .claude/settings.json turns this plugin off, and Claude Code lets a project override your own settings, so switching it on in ~/.claude/settings.json would change nothing there. Set it to true in that project's .claude/settings.local.json."
+    }
+
     nonisolated static func codexSwitch(for plugin: PluginRecord) -> FixAction? {
         guard plugin.agent == .codex, plugin.scope != .project, plugin.configSwitches else { return nil }
         return FixAction(label: "\(plugin.enabled ? "Disable" : "Enable") plugin \(plugin.identifier)",

@@ -158,7 +158,7 @@ enum HelpGuide {
            HelpTopic.KeyRow(keys: "⌥⌘C", action: HerdwayL10n.string("Copy its full path")),
            HelpTopic.KeyRow(keys: "⌘↵", action: HerdwayL10n.string("In ⌘K, reveal the highlighted project or session in Finder")),
            HelpTopic.KeyRow(keys: "← → ↑ ↓", action: HerdwayL10n.string("In the Sessions calendar, move a week or a day; Return or Space lists that day")),
-           HelpTopic.KeyRow(keys: "⌘,", action: "Settings")]
+           HelpTopic.KeyRow(keys: "⌘,", action: HerdwayL10n.string("Settings"))]
     }
 }
 

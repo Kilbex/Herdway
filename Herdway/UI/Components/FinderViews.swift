@@ -92,16 +92,20 @@ struct SessionRowMenu: View {
     var includesProject = true
 
     var body: some View {
-        if SessionResume.isAvailable(session) || model.liveSession(for: session) != nil || model.continueLocations.entry(session) != nil {
+        let hasAction = SessionResume.isAvailable(session) || model.liveSession(for: session) != nil || model.continueLocations.entry(session) != nil
+        let hasHandoff = HandoffNote.available(session) == nil
+        if hasAction {
             SessionResumeMenuItems(session: session)
             SessionContinueButton(session: session, menuOnly: true)
-            // The other way to pick it back up (HANDOFF_PLAN T101): its own words and records, for whatever runs next.
-            if HandoffNote.available(session) == nil {
-                Button { Task { await model.copyHandoffNote(for: session) } } label: {
-                    Label(HandoffNote.title, systemImage: "doc.on.clipboard")
-                    Text(HandoffNote.menuSubtitle)
-                }
+        }
+        // The other way to pick it back up (HANDOFF_PLAN T101): its own words and records, for whatever runs next.
+        if hasHandoff {
+            Button { Task { await model.copyHandoffNote(for: session) } } label: {
+                Label(HandoffNote.title, systemImage: "doc.on.clipboard")
+                Text(HandoffNote.menuSubtitle)
             }
+        }
+        if hasAction || hasHandoff {
             Divider()
         }
         SessionFinderMenu(session: session, includesProject: includesProject)

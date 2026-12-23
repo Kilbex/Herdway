@@ -30,6 +30,11 @@ struct ToastBanner: View {
         }
     }
 
+    private struct DwellKey: Equatable {
+        var serial: Int
+        var suppressedByError: Bool
+    }
+
     var body: some View {
         ZStack {
             if let message {
@@ -39,8 +44,8 @@ struct ToastBanner: View {
         }
         .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.28, extraBounce: 0), value: message)
         .padding(20)
-        .task(id: model.noticeSerial) {
-            guard model.actionNotice != nil else { return }
+        .task(id: DwellKey(serial: model.noticeSerial, suppressedByError: isError)) {
+            guard !isError, model.actionNotice != nil else { return }
             let serial = model.noticeSerial
             do { try await Task.sleep(for: Self.dwell) } catch { return }
             // Held while the pointer is on it: a notice someone is reading is not one to take away.
@@ -67,9 +72,12 @@ struct ToastBanner: View {
                     .help("Restore the backup Herdway wrote before this change")
             }
             Button {
-                model.lastError = nil
-                model.actionNotice = nil
-                model.noticeRecordID = nil
+                if isError {
+                    model.lastError = nil
+                } else {
+                    model.actionNotice = nil
+                    model.noticeRecordID = nil
+                }
             } label: {
                 Image(systemName: "xmark").font(.caption.weight(.semibold)).frame(width: 18, height: 18)
             }

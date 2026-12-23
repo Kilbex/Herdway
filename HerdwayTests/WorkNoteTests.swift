@@ -1586,4 +1586,52 @@ struct WorkNoteFreshnessTests {
         #expect(after.percentOfCore < 1.5)
     }
 
+    @Test func recentWorkNoteSourcesDiscoversCompressedZstdCodexRollouts() throws {
+        let fixture = Fixture(), now = Date()
+        let id = "0199a6f0-0000-7000-8000-00000000c0de"
+        let plain = try fixture.write(.codex, id: id, turn: 1, at: now)
+        let plainURL = URL(fileURLWithPath: plain.path)
+        let compressedURL = URL(fileURLWithPath: plain.path + ".zst")
+        try ZstdFixtures.rollout.write(to: compressedURL)
+        try FileManager.default.removeItem(at: plainURL)
+        let sources = SessionIndexer.recentWorkNoteSources(claude: fixture.claude, codex: fixture.codex,
+            antigravity: [fixture.antigravity], since: now.addingTimeInterval(-3600), now: now)
+        let found = try #require(sources.first { $0.agent == .codex && $0.sessionID == id })
+        #expect(found.path == compressedURL.path)
+    }
+
+    @Test func workNoteDiagnosticsUsesEndedAtForTailReadSessionsAndCapsFutureTimestamps() async throws {
+        let base = TestSandbox.workNotesRoot.appending(path: "diag-endedat-" + UUID().uuidString).resolvingSymlinksInPath()
+        let home = base.appending(path: "home")
+        let repo = base.appending(path: "repo")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        let manager = ProjectManager(locations: Locations(home: home))
+        try manager.setGlobalWorkNotes(true)
+        let client = ProjectMemoryClient(home: home, helper: "/fixture/memopier")
+        let transcript = base.appending(path: "tail-read.jsonl")
+        try Data("{}\n".utf8).write(to: transcript)
+        let futureNow = Date().addingTimeInterval(25 * 3600)
+        func tailReadSession(_ id: String, endedAt: Date) -> SessionRecord {
+            var r = MemoryActivityTests().session(id, agent: .codex, at: endedAt.addingTimeInterval(-120))
+            r.projectPath = repo.path
+            r.hostSurface = .codexTerminal
+            r.transcriptPath = transcript.path
+            r.transcriptFullyParsed = false
+            r.userMessages = 0
+            r.usage = TokenUsage(input: 500, output: 100)
+            r.endedAt = endedAt
+            r.endings = []
+            r.finishedEnding = nil
+            return r
+        }
+        let validRows = (0..<3).map { tailReadSession("tail-\($0)", endedAt: futureNow.addingTimeInterval(-60 - Double($0))) }
+        let diagnosed = try await client.workNoteDiagnostics(records: validRows, now: futureNow)
+        #expect(diagnosed.contains { $0.path == repo.path })
+
+        let futureRows = (0..<3).map { tailReadSession("future-\($0)", endedAt: futureNow.addingTimeInterval(3_600 + Double($0))) }
+        let capped = try await client.workNoteDiagnostics(records: futureRows, now: futureNow)
+        #expect(!capped.contains { $0.path == repo.path })
+    }
+
 }

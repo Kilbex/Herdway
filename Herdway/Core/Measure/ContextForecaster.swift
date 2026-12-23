@@ -901,7 +901,7 @@ enum ContextForecaster {
                 guard let p = names.lazy.map({ dir + "/" + $0 })
                         .first(where: { FS.exists(URL(fileURLWithPath: $0)) && !FS.isDirectory(URL(fileURLWithPath: $0)) }),
                       let t = cache.tokens(of: p) else { continue }
-                let bytes = Int(FS.fileSize(URL(fileURLWithPath: p)))
+                let bytes = Int(FS.targetFileSize(URL(fileURLWithPath: p)))
                 let capped = min(bytes, max(0, budget)); budget -= bytes
                 add(.instructions, FS.abbreviate(p), capped < bytes ? Int(Double(t) * Double(capped) / Double(max(1, bytes))) : t, path: p, note: capped < bytes ? "Truncated by project_doc_max_bytes (\(limit % 1_024 == 0 ? "\(limit / 1_024) KB" : "\(limit.formatted()) bytes"))" : (dir == project ? nil : "Parent directory inside the repo"), bytes: bytes,
                     link: instructionLink(p))
@@ -926,7 +926,7 @@ enum ContextForecaster {
             // tokens where Antigravity sends at most 6K, beside the scan's own warning that it truncates the rest.
             var rulesBudget = Self.antigravityRulesBudgetTokens
             func addInline(_ c: ContextCategory, _ label: String, _ tokens: Int, path: String, note: String?, bytes: Int, unknown: Bool = false, link: InventoryLink?) {
-                let size = bytes > 0 ? bytes : Int(FS.fileSize(URL(fileURLWithPath: path)))
+                let size = bytes > 0 ? bytes : Int(FS.targetFileSize(URL(fileURLWithPath: path)))
                 let cut = size > Self.antigravityRuleFileBytes
                 let sent = cut ? Int(Double(tokens) * Double(Self.antigravityRuleFileBytes) / Double(size)) : tokens
                 if !unknown, sent > rulesBudget {
@@ -961,12 +961,17 @@ enum ContextForecaster {
             }
         case .opencode:
             // With the user's CLAUDE.md, where that is the global rules file OpenCode picked (`scanOpenCodeUser`).
-            for r in instr where r.kind == .opencodeInstruction || (r.kind == .userClaudeMd && r.loadedBy.contains(.opencode)) {
-                add(.instructions, FS.abbreviate(r.path), r.tokensEstimate, path: r.path, bytes: r.bytes, unknown: r.unreadable, link: .instructionFile(r.id))
+            var seenOpenCodeInstructions = Set<String>()
+            for r in instr where r.kind == .opencodeInstruction || r.isGlobalOpenCodeInstruction == true || (r.kind == .userClaudeMd && r.loadedBy.contains(.opencode)) {
+                if seenOpenCodeInstructions.insert(r.path).inserted {
+                    add(.instructions, FS.abbreviate(r.path), r.tokensEstimate, path: r.path, bytes: r.bytes, unknown: r.unreadable, link: .instructionFile(r.id))
+                }
             }
             // By the scan's own reading of which file OpenCode picks: AGENTS.md over CLAUDE.md, never `.claude/CLAUDE.md`.
             for r in instr where isProject(r.projectPath) && [.agentsMd, .claudeMd].contains(r.kind) && r.loadedBy.contains(.opencode) {
-                add(.instructions, FS.abbreviate(r.path), r.tokensEstimate, path: r.path, bytes: r.bytes, unknown: r.unreadable, link: .instructionFile(r.id))
+                if seenOpenCodeInstructions.insert(r.path).inserted {
+                    add(.instructions, FS.abbreviate(r.path), r.tokensEstimate, path: r.path, bytes: r.bytes, unknown: r.unreadable, link: .instructionFile(r.id))
+                }
             }
         case .copilot:
             for r in instr where isProject(r.projectPath) && [.copilotInstructions, .agentsMd].contains(r.kind) {

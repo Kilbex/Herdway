@@ -451,4 +451,46 @@ struct MCPDiagnosisTests {
         while kill(pid, 0) == 0, Date() < stoppedDeadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(kill(pid, 0) != 0)
     }
+
+    @Test func stdioStderrTerminationErrorsAndDoctorEvidenceRedactSecretsAcrossTruncationBoundaries() async throws {
+        let root = TestSandbox.tempDirectory("mcp-boundary-redact")
+        let secret = "super_secret_boundary_token_9876543210"
+        let s = server(fields: ["command": "/bin/sh", "args": ["-c", "exit 1"]])
+
+        // Secret straddling a 2,000-char stderr tail cutoff and a 400-char Doctor evidence cutoff.
+        let across2000 = "Authorization: Bearer \(secret) " + String(repeating: "a", count: 1_990)
+        let tail2000 = MCPDiagnosticRedactor.redactTail(across2000, maxLength: 2000, server: s, environment: environment)
+        #expect(!tail2000.contains(secret))
+        #expect(!tail2000.contains("boundary_token_9876543210"))
+
+        let across400 = "Authorization: Bearer \(secret) " + String(repeating: "b", count: 390)
+        var inv = Inventory()
+        inv.mcpServers = [s]
+        let resolved = try #require(CapabilityResolver.mcp(in: inv, agent: s.agent, project: s.projectPath).first)
+        let failedBench = MCPBenchResult(
+            serverId: s.id, date: Date(), ok: false, error: "failed",
+            initializeMs: 0, toolsListMs: 0, totalMs: 10, toolCount: 0, resourceCount: 0, promptCount: 0,
+            schemaBytes: 0, schemaTokensEstimate: 0, tools: [], stderrTail: across400,
+            resolvedCommand: s.resolvedCommand, configFingerprint: MCPBench.configFingerprint(resolved.server),
+            failedStage: .initialize
+        )
+        let findings = await DoctorEngine().diagnose(inventory: inv, sessions: SessionIndex(), forecasts: [:],
+                                                     bench: [s.id: failedBench], disk: DiskReport(), environment: environment)
+        let finding = try #require(findings.first { $0.id == "mcp.bench.fail.\(s.id)" })
+        #expect(finding.evidence.allSatisfy { !$0.contains(secret) && !$0.contains("boundary_token_9876543210") })
+
+        // Real stdio process exiting non-zero with a secret straddling the 300-char exit error cutoff.
+        let exitSecret = "super_secret_exit_token_1234567890"
+        let pad300 = String(repeating: "z", count: 290)
+        let script = root.appending(path: "leak.sh")
+        try "#!/bin/sh\nprintf 'Authorization: Bearer \(exitSecret) \(pad300)\\n' >&2\nexit 1\n"
+            .write(to: script, atomically: true, encoding: .utf8)
+        let stdio = server(fields: ["command": "/bin/sh", "args": [script.path]])
+        let result = await MCPBench.run(stdio, timeout: 5, environment: environment)
+        #expect(!result.ok)
+        #expect(!result.stderrTail.contains(exitSecret))
+        #expect(!result.stderrTail.contains("exit_token_1234567890"))
+        #expect(!(result.error ?? "").contains(exitSecret))
+        #expect(!(result.error ?? "").contains("exit_token_1234567890"))
+    }
 }

@@ -10,6 +10,7 @@ struct MemoryReachRow: Identifiable, Sendable {
     var sessions: Int
     var codex: Int
     var claude: Int
+    var antigravity: Int = 0
     var switches: Int
     var switchesWithinDay: Int
     var project: ManagedProject?
@@ -39,17 +40,26 @@ struct MemoryReach: Sendable {
     var marked = 0
     var reexplained = 0
     static func ordinary(_ records: [SessionRecord], labels: MemoryLabels, since: Date) -> [SessionRecord] {
-        records.filter { !$0.isSubagent && ($0.hostSurface?.ordinary ?? false) && !labels.excluded.contains($0.id)
-            && ($0.startedAt ?? .distantPast) >= since }
+        records.filter { MemoryPickups.ordinary($0, labels: labels) && ($0.startedAt ?? .distantPast) >= since }
     }
     static func adjacentSwitchCounts(_ records: [SessionRecord]) -> (all: Int, withinDay: Int) {
-        let ordered = records.sorted { ($0.startedAt ?? .distantPast) < ($1.startedAt ?? .distantPast) }
+        let ordered = records.sorted { ($0.startedAt ?? .distantPast, $0.id) < ($1.startedAt ?? .distantPast, $1.id) }
         var all = 0, withinDay = 0
         for (a, b) in zip(ordered, ordered.dropFirst()) where a.agent != b.agent {
             all += 1
             if let start = b.startedAt, let previous = a.startedAt, start.timeIntervalSince(previous) <= 86400 { withinDay += 1 }
         }
         return (all, withinDay)
+    }
+    static func adjacentSwitchesWithinDayBySurface(_ records: [SessionRecord]) -> [MemoryHostSurface: Int] {
+        let ordered = records.sorted { ($0.startedAt ?? .distantPast, $0.id) < ($1.startedAt ?? .distantPast, $1.id) }
+        var counts: [MemoryHostSurface: Int] = [:]
+        for (a, b) in zip(ordered, ordered.dropFirst()) where a.agent != b.agent {
+            if let start = b.startedAt, let previous = a.startedAt, start.timeIntervalSince(previous) <= 86400 {
+                counts[b.hostSurface ?? .unknown, default: 0] += 1
+            }
+        }
+        return counts
     }
 }
 
@@ -79,6 +89,7 @@ extension ProjectMemoryClient {
             let included = (project?.includes ?? []).compactMap { id in projects.first { $0.id == id && $0.enabled } }
             rows.append(.init(path: path, exists: exists, usable: scopes[path]?.readable ?? sessions.first.flatMap { scopes[$0.projectPath]?.readable } ?? false, sessions: sessions.count,
                 codex: sessions.filter { $0.agent == .codex }.count, claude: sessions.filter { $0.agent == .claude }.count,
+                antigravity: sessions.filter { $0.agent == .antigravity }.count,
                 switches: pickupCount, switchesWithinDay: pickupCount, project: project, members: children,
                 includedNames: included.map { URL(fileURLWithPath: $0.root).lastPathComponent }, folders: folders,
                 store: project?.store ?? (try? expectedStore(path: path)) ?? "Unavailable"))

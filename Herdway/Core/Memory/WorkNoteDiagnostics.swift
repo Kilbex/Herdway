@@ -46,7 +46,8 @@ extension ProjectMemoryClient {
             guard let target = sessions.first.flatMap({ targets[$0.projectPath] }),
                   let info = try? folderWorkNotes(path: target.root),
                   (info["last_written"]?.number ?? 0) < since else { continue }
-            if sessions.filter({ ($0.lastTurnEnding?.at?.timeIntervalSince1970 ?? 0) >= max(since, target.clearedAt) }).count >= 3 {
+            if sessions.filter({ ($0.endedAt?.timeIntervalSince1970 ?? 0) >= max(since, target.clearedAt)
+                && ($0.endedAt ?? .distantFuture) <= now.addingTimeInterval(60) }).count >= 3 {
                 results.append(.init(project: URL(fileURLWithPath: target.root).lastPathComponent, path: target.root))
             }
         }

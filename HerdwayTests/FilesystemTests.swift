@@ -184,4 +184,51 @@ struct FilesystemTests {
         #expect(Backups.fitName(long).utf8.count <= 255)
         #expect(Backups.fitName(long) != Backups.fitName(String(repeating: "y", count: 400)))
     }
+
+    @Test func targetFileSizeFollowsSymlinksForBudgetsAndEmptyConfigs() throws {
+        let dir = temp("symlink-filesize")
+        let target = dir.appending(path: "CLAUDE.md")
+        let body = String(repeating: "a", count: 40_000)
+        try Data(body.utf8).write(to: target)
+        let link = dir.appending(path: "AGENTS.md")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        #expect(FS.targetFileSize(link) == 40_000)
+        #expect(FS.fileSize(link) < 40_000)
+
+        let emptyTarget = dir.appending(path: "empty.json")
+        try Data().write(to: emptyTarget)
+        let emptyLink = dir.appending(path: "mcp_config.json")
+        try FileManager.default.createSymbolicLink(at: emptyLink, withDestinationURL: emptyTarget)
+        #expect(FS.targetFileSize(emptyLink) == 0)
+
+        // Codex forecast must truncate symlinked AGENTS.md at project_doc_max_bytes (32 KiB) using target size.
+        let codex = CodexConfig(home: dir.appending(path: ".codex"), configPath: dir.appending(path: ".codex/config.toml").path, text: "")
+        var cache = ContextForecaster.FileTokenCache()
+        let items = ContextForecaster.projectItems(agent: .codex, project: dir.path, inv: Inventory(), bench: [:],
+                                                   claude: ClaudeConfig(), codex: codex, claudeWindow: 200_000, cache: &cache).items
+        let agentsItem = try #require(items.first { $0.path == link.path })
+        #expect(agentsItem.bytes == 40_000)
+        #expect(agentsItem.note?.contains("Truncated by project_doc_max_bytes") == true)
+    }
+
+    @Test func scanSyncedDoesNotFlagManagedFilesOrFoldersAsTopLevelStrays() throws {
+        let dir = temp("synced-depth")
+        let claudeHome = dir.appending(path: ".claude")
+        let skills = claudeHome.appending(path: "skills")
+        let bucket = skills.appending(path: "synced/org_acct")
+        let skillDir = bucket.appending(path: "docs")
+        let helperDir = bucket.appending(path: "cache")
+        try FileManager.default.createDirectory(at: skillDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: helperDir, withIntermediateDirectories: true)
+        try Data("---\nname: docs\ndescription: Docs skill\n---\nbody".utf8).write(to: skillDir.appending(path: "SKILL.md"))
+        try Data("temp".utf8).write(to: bucket.appending(path: "manifest.json.tmp.123"))
+        try Data("cached".utf8).write(to: helperDir.appending(path: "state.bin"))
+
+        let claude = ClaudeConfig(home: claudeHome, userSettingsPath: claudeHome.appending(path: "settings.json").path,
+                                  userSettings: [:], state: ["oauthAccount": ["organizationUuid": "org", "accountUuid": "acct"]])
+        let loc = SkillLocation(url: skills, scope: .user, owner: .claude, visibleTo: [.claude], projectPath: nil, pluginId: nil, disabledReason: nil)
+        let scanned = SkillScanner.scan(location: loc, claude: claude, codex: CodexConfig(), lock: [:])
+        #expect(scanned.skills.map(\.name) == ["anthropic-skills:docs"])
+        #expect(scanned.strays.isEmpty, "managed synced/ contents must not become top-level strays: \(scanned.strays)")
+    }
 }

@@ -501,6 +501,13 @@ final class UpdateChecker: ObservableObject {
         task = nil
         state = address.initialState
     }
+
+    /// Adopts an update result already fetched by the opted-in weekly scheduler so opening the Updates window from
+    /// the banner shows the available build immediately without a duplicate request.
+    func adopt(_ newState: UpdateCheckState) {
+        guard !state.isChecking else { return }
+        state = newState
+    }
 }
 
 // MARK: - The words

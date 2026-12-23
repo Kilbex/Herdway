@@ -222,11 +222,13 @@ enum ProjectAssembler {
             add(path)
         }
 
-        // A failed read belongs to every enclosing project, including nested ones. Look up
-        // whole folder prefixes only, without creating projects from diagnostic paths.
+        // A failed read belongs to every enclosing project, including nested ones and the project root itself.
+        // Normalize before lookup so `/private/tmp/...` and `/private/var/...` match normalized project keys.
         for read in inv.io.unreadable {
-            for slash in read.path.indices where read.path[slash] == "/" {
-                map[String(read.path[..<slash])]?.unreadableFiles.append(read.path)
+            let normalized = norm(read.path)
+            map[normalized]?.unreadableFiles.append(read.path)
+            for slash in normalized.indices where normalized[slash] == "/" {
+                map[String(normalized[..<slash])]?.unreadableFiles.append(read.path)
             }
         }
 

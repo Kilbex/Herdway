@@ -8,21 +8,21 @@ enum PaletteScope: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .all: "Everything"
-        case .projects: "Projects"
-        case .sessions: "Sessions"
-        case .capabilities: "Capabilities"
-        case .actions: "Actions"
+        case .all: HerdwayL10n.string("Everything")
+        case .projects: HerdwayL10n.string("Projects")
+        case .sessions: HerdwayL10n.string("Sessions")
+        case .capabilities: HerdwayL10n.string("Capabilities")
+        case .actions: HerdwayL10n.string("Actions")
         }
     }
 
     var prompt: String {
         switch self {
-        case .all: "Search your workspace…"
-        case .projects: "Find a project…"
-        case .sessions: "Find a conversation…"
-        case .capabilities: "Find a skill, server or agent…"
-        case .actions: "Find an action or destination…"
+        case .all: HerdwayL10n.string("Search your workspace…")
+        case .projects: HerdwayL10n.string("Find a project…")
+        case .sessions: HerdwayL10n.string("Find a conversation…")
+        case .capabilities: HerdwayL10n.string("Find a skill, server or agent…")
+        case .actions: HerdwayL10n.string("Find an action or destination…")
         }
     }
 

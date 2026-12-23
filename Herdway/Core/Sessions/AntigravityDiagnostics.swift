@@ -27,7 +27,7 @@ enum AntigravityDiagnostics {
             if let data = row["native_payload"] as? Data, let mcp = ProtoMessage(data)?.message(47) {
                 guard mcp.string(1) == "memopier", let invocation = mcp.message(2), invocation.string(2) == "recall" else { return [:] }
                 if let query = arguments(invocation).string("query") {
-                    return ["id": "step-\(index + 1)", "query": String(query.prefix(1024))]
+                    return ["id": "step-\(index + 1)", "query": String(query.prefix(4096))]
                 }
             }
             guard let metadata = row["metadata"] as? Data, let call = ProtoMessage(metadata)?.message(AntigravityProto.stepToolCall),
@@ -37,7 +37,7 @@ enum AntigravityDiagnostics {
             guard ["mcp__memopier__recall", "mcp_memopier_recall"].contains(key) else { return [:] }
             let input = name == "call_mcp_tool" ? args["Arguments"] as? [String: Any] : args
             guard let query = input?.string("query") else { return [:] }
-            return ["id": "step-\(index + 1)", "query": String(query.prefix(1024))]
+            return ["id": "step-\(index + 1)", "query": String(query.prefix(4096))]
         }
         var queries: [String: String] = [:]
         for row in (try? rows.get()) ?? [] {
@@ -91,6 +91,7 @@ enum AntigravityDiagnostics {
 
     static func lastWords(_ path: String, limit: Int) -> LastWords {
         var words = LastWords()
+        var logOutcome: RecapReader.ReadOutcome?
         if let log = AntigravityConversations.transcript(forConversation: path) {
             var promptIndex = -1, replyIndex = -1
             let outcome = RecapReader.readBackward(at: log, byteLimit: limit) { line in
@@ -101,16 +102,20 @@ enum AntigravityDiagnostics {
                 if segment.speaker == .agent && index > replyIndex { words.reply = said; replyIndex = index }
                 return true
             }
-            if outcome == .byteLimit {
+            logOutcome = outcome
+            if outcome == .cancelled { return LastWords(unreadable: true) }
+            if outcome == .byteLimit || outcome == .readFailed {
                 words.promptNotRead = words.prompt == nil; words.replyNotRead = words.reply == nil
             }
-            if outcome == .cancelled { return LastWords(unreadable: true) }
             if words.prompt != nil && words.reply != nil { return words }
         }
         guard path.hasSuffix(".db") else {
-            words.unreadable = words.prompt == nil && words.reply == nil
+            if words.prompt == nil && words.reply == nil {
+                words.unreadable = logOutcome == nil || logOutcome == .readFailed
+            }
             return words
         }
+        var dbFailed = false
         for user in [true, false] where (user ? words.prompt : words.reply) == nil {
             // A planner can call tools repeatedly between two spoken replies. Bound the number and size of payloads read.
             let type = user ? AntigravityProto.userInputStep : AntigravityProto.plannerResponseStep
@@ -133,8 +138,13 @@ enum AntigravityDiagnostics {
                 let incomplete = found == nil && (blockedByOversized || rows.count == 12)
                 if user { words.prompt = found; words.promptNotRead = incomplete }
                 else { words.reply = found; words.replyNotRead = incomplete }
-            case .failure: words.unreadable = true
+            case .failure:
+                dbFailed = true
+                if user { words.promptNotRead = true } else { words.replyNotRead = true }
             }
+        }
+        if dbFailed && words.prompt == nil && words.reply == nil {
+            words.unreadable = true
         }
         return words
     }
@@ -286,8 +296,17 @@ enum AntigravityDiagnostics {
         var out = RecordWords()
         let indices = positions.filter { $0 > 0 }.sorted().map { String($0 - 1) }.joined(separator: ",")
         guard !indices.isEmpty else { return out }
-        let sql = "SELECT idx, metadata, error_details FROM steps WHERE idx IN (\(indices))"
-        for row in SQLite.query(path: session.transcriptPath, sql: sql) {
+        var rows = SQLite.read(path: session.transcriptPath,
+                               sql: "SELECT idx, metadata, error_details FROM steps WHERE idx IN (\(indices))")
+        if case .failure(let reason) = rows, reason.isSchemaAnswer {
+            rows = SQLite.read(path: session.transcriptPath,
+                               sql: "SELECT idx, metadata FROM steps WHERE idx IN (\(indices))")
+        }
+        guard case .success(let fetched) = rows else {
+            out.unreadable = true
+            return out
+        }
+        for row in fetched {
             guard let idx = row["idx"] as? Int else { continue }
             let line = idx + 1
             let meta = (row["metadata"] as? Data).flatMap(ProtoMessage.init)

@@ -20,19 +20,19 @@ enum MCPColumn: String, ChoosableColumn {
 
     var title: String {
         switch self {
-        case .server: "Server"
-        case .agent: "Agent"
-        case .configuration: "Configuration"
-        case .source: "Source"
-        case .scope: "Scope"
-        case .transport: "Transport"
-        case .command: "Command / URL"
-        case .lastCheck: "Last check"
-        case .tools: "Tools"
-        case .schema: "Schema ≈tok"
-        case .calls: "Calls"
-        case .errors: "Errors"
-        case .output: "Output ≈tok"
+        case .server: HerdwayL10n.string("Server")
+        case .agent: HerdwayL10n.string("Agent")
+        case .configuration: HerdwayL10n.string("Configuration")
+        case .source: HerdwayL10n.string("Source")
+        case .scope: HerdwayL10n.string("Scope")
+        case .transport: HerdwayL10n.string("Transport")
+        case .command: HerdwayL10n.string("Command / URL")
+        case .lastCheck: HerdwayL10n.string("Last check")
+        case .tools: HerdwayL10n.string("Tools")
+        case .schema: HerdwayL10n.string("Schema ≈tok")
+        case .calls: HerdwayL10n.string("Calls")
+        case .errors: HerdwayL10n.string("Errors")
+        case .output: HerdwayL10n.string("Output ≈tok")
         }
     }
 

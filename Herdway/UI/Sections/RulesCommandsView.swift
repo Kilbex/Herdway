@@ -73,10 +73,10 @@ struct RulesCommandsView: View {
                     // A file that would not open has no size here, and the total is without it: said, not left to a
                     // Notes cell, as the Projects list says it.
                     let unreadable = instrRows.filter(\.unreadable).count
-                    let note = unreadable > 0 ? " · \(unreadable) unreadable files excluded" : ""
-                    Text("≈\(Format.tokens(always)) tokens always loaded" + note)
+                    let note = unreadable > 0 ? " · " + HerdwayL10n.format("%@ excluded", Format.count(unreadable, "unreadable file")) : ""
+                    Text(HerdwayL10n.format("≈%@ tokens always loaded", Format.tokens(always)) + note)
                         .font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
-                        .help("Estimated tokens across all always-loaded files" + note)
+                        .help(HerdwayL10n.string("Estimated tokens across all always-loaded files") + note)
                 }
             }
             .pageGutter().padding(.bottom, 10)
@@ -105,8 +105,8 @@ struct RulesCommandsView: View {
 
     private func modePicker(files: Int?, commands: Int?) -> some View {
         Picker("Instruction files or commands", selection: mode) {
-            Text("Instruction files & rules" + (files.map { " (\($0))" } ?? "")).tag(0)
-            Text("Commands" + (commands.map { " (\($0))" } ?? "")).tag(1)
+            Text(HerdwayL10n.string("Instruction files & rules") + (files.map { " (\($0))" } ?? "")).tag(0)
+            Text(HerdwayL10n.string("Commands") + (commands.map { " (\($0))" } ?? "")).tag(1)
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
     }

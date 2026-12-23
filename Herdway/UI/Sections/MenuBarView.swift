@@ -3,6 +3,7 @@ import SwiftUI
 struct MenuBarContentView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettingsAction
     @Environment(\.dismiss) private var dismiss
     @State private var showingCacheInfo = false
 
@@ -13,7 +14,8 @@ struct MenuBarContentView: View {
         // advances, from the runtime sampler it already runs.
         MenuBarDashboard(now: model.quotaDisplayDate, openSection: openSection, openQuota: openQuota,
                          rescan: { Task { await model.refreshAll(reason: .manual) } },
-                         showingCacheInfo: $showingCacheInfo)
+                         showingCacheInfo: $showingCacheInfo,
+                         openSettings: openSettings)
             .herdwaySettingsAccess(model)
     }
 
@@ -30,6 +32,12 @@ struct MenuBarContentView: View {
         NSApp.activate(ignoringOtherApps: true)
         dismiss()
     }
+
+    private func openSettings() {
+        openSettingsAction()
+        NSApp.activate(ignoringOtherApps: true)
+        dismiss()
+    }
 }
 
 /// Fixed outer bounds keep an expanded list inside a small display. Only the body scrolls; navigation
@@ -41,6 +49,7 @@ struct MenuBarDashboard: View {
     let openQuota: () -> Void
     let rescan: () -> Void
     @Binding var showingCacheInfo: Bool
+    var openSettings: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -116,7 +125,11 @@ struct MenuBarDashboard: View {
             }
             Menu {
                 Button("Privacy Mode") { model.privacyMode = true }
-                SettingsLink { Label("Settings…", systemImage: "gearshape") }
+                Button {
+                    triggerSettings()
+                } label: {
+                    Label("Settings…", systemImage: "gearshape")
+                }
                 Divider()
                 Button("Quit Herdway") { model.quit() }
             } label: {
@@ -187,7 +200,9 @@ struct MenuBarDashboard: View {
             Spacer(minLength: 6)
             Button("Quota details", action: openQuota)
                 .buttonStyle(.inlineLink).font(.callout)
-            SettingsLink {
+            Button {
+                triggerSettings()
+            } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -199,6 +214,15 @@ struct MenuBarDashboard: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(HerdwayTheme.surface)
+    }
+
+    private func triggerSettings() {
+        if let openSettings {
+            openSettings()
+        } else {
+            model.openSettings()
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 }
 

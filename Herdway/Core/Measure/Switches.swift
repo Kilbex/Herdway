@@ -531,7 +531,7 @@ enum SwitchInventory {
             }
         }
         out.append(contentsOf: mcpTimeoutSwitches(inventory: inventory, bench: bench,
-                                                  environment: claude.envOverrides.merging(environment) { mine, _ in mine }))
+                                                  environment: environment, claude: claude))
         return out
     }
 
@@ -633,18 +633,20 @@ enum SwitchInventory {
     /// the sentence this row carries is about a cold start paid at every session start, and a disabled server
     /// pays none.
     private static func mcpTimeoutSwitches(inventory: Inventory, bench: [String: MCPBenchResult],
-                                           environment: [String: String]) -> [SwitchRecord] {
+                                           environment: [String: String], claude: ClaudeConfig) -> [SwitchRecord] {
         var out: [SwitchRecord] = []
+        let claudeEnvSource = claude.settingFile("env")
         for s in inventory.mcpServers.sorted(by: { $0.name < $1.name }) where s.enabled {
             // Through the rule every other reader of a bench result takes (`CapabilityResolver.benchResult`): one three
             // days old, or one measured before the server's command changed, is not this server's start-up time. Read
             // raw, it named a timeout the server "exceeds" beside a Doctor that said it had not been measured.
             let measured = CapabilityResolver.benchResult(bench[s.id], for: s, requiresFingerprint: inventory.capabilityPolicies != nil)
                 .flatMap { $0.ok ? $0 : nil }
-            let timeout = MCPStartupTimeout(server: s, environment: environment, version: inventory.agentStatus(s.agent)?.version)
+            let timeout = MCPStartupTimeout(server: s, environment: environment,
+                                            claudeEnvOverrides: claude.envOverrides, claudeEnvSource: claudeEnvSource,
+                                            version: inventory.agentStatus(s.agent)?.version)
             guard let key = timeout.key, timeout.seconds != nil else { continue }
-            // A row for a value its config file sets, or for a measured start. For Claude Code that file value is
-            // never one: the only thing that sets its limit is the environment.
+            // A row for a value its config file sets (including Claude's `settings.json` `env` block), or for a measured start.
             guard (timeout.isConfigured && !timeout.configuredFromEnvironment) || measured != nil else { continue }
             let overLimit = measured.map { m in timeout.seconds.map { m.initializeMs > $0 * 1000 } ?? false } ?? false
             // The scope, where there is one to name, so two servers of one agent that share a name are two
@@ -758,9 +760,12 @@ struct MCPStartupTimeout: Sendable {
         }
     }
 
-    /// `environment` is the merged settings-`env`-then-login-shell view; only Claude Code reads a variable
-    /// for this, and only in milliseconds.
-    init(server: MCPServerRecord, environment: [String: String] = [:], version: String? = nil) {
+    /// `environment` is the login-shell environment; `claudeEnvOverrides` / `claudeEnvSource` carry Claude Code's
+    /// `settings.json` `env` block separately so a settings-configured `MCP_TIMEOUT` retains its source file and
+    /// is not misclassified as a shell-only variable.
+    init(server: MCPServerRecord, environment: [String: String] = [:],
+         claudeEnvOverrides: [String: String] = [:], claudeEnvSource: String? = nil,
+         version: String? = nil) {
         agent = server.agent
         defaultSeconds = Self.defaultSeconds(for: server.agent, version: version)
         switch server.agent {
@@ -770,9 +775,14 @@ struct MCPStartupTimeout: Sendable {
             configuredSource = server.startupTimeoutSec != nil ? server.sourceFile : nil
             configuredFromEnvironment = false
         case .claude:
-            // `MCP_TIMEOUT` from the environment, in ms, then Claude Code's own default. A `startup_timeout_sec`
-            // written into a `.mcp.json` server is not consulted, because Claude Code does not consult it.
-            if let ms = environment["MCP_TIMEOUT"].flatMap(Double.init), ms > 0 {
+            // `MCP_TIMEOUT` from Claude settings `env`, else the login-shell environment, in ms, then Claude Code's
+            // own default. A `startup_timeout_sec` written into a `.mcp.json` server is not consulted.
+            if let ms = claudeEnvOverrides["MCP_TIMEOUT"].flatMap(Double.init), ms > 0 {
+                key = "MCP_TIMEOUT"
+                configured = ms / 1000
+                configuredSource = claudeEnvSource
+                configuredFromEnvironment = false
+            } else if let ms = environment["MCP_TIMEOUT"].flatMap(Double.init), ms > 0 {
                 key = "MCP_TIMEOUT"
                 configured = ms / 1000
                 configuredSource = nil

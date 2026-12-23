@@ -168,6 +168,8 @@ enum MCPBench {
         let initParams: [String: Any] = ["protocolVersion": "2025-06-18", "capabilities": [:], "clientInfo": ["name": "Herdway", "version": "1.0"]]
         let handshake = handshakeTimeout(server, requested: timeout, environment: environment)
 
+        var activeStdioClient: MCPStdioClient?
+        var redactedFullStderr: String?
         do {
             try Task.checkCancellation()
             if let refusal = launchRefusal(executable: server.command ?? "", args: server.args, cwd: server.cwd, env: env) {
@@ -210,10 +212,7 @@ enum MCPBench {
                     throw MCPError(description: why)
                 }
                 let client = MCPStdioClient(executable: exe, args: args, env: env, cwd: cwd)
-                defer {
-                    result.stderrTail = MCPDiagnosticRedactor.redact(String(client.stderrText.suffix(2000)), server: server, environment: environment)
-                    client.stop()
-                }
+                activeStdioClient = client
                 result.failedStage = .executable
                 try client.start()
                 let t0 = Date()
@@ -272,11 +271,46 @@ enum MCPBench {
                 throw MCPError(description: "transport \(server.transport.rawValue) is not supported by the bench")
             }
         } catch {
-            result.error = MCPDiagnosticRedactor.redact(errorText(error), server: server, environment: environment)
+            if let client = activeStdioClient {
+                let fullStderr = MCPDiagnosticRedactor.redactUnbounded(client.stderrText, server: server, environment: environment)
+                redactedFullStderr = fullStderr
+                result.stderrTail = String(fullStderr.suffix(2000))
+                let rawError = errorText(error)
+                if error is MCPError, let prefix = Self.stdioTerminationPrefix(rawError) {
+                    let trimmed = fullStderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let exitMessage = trimmed.isEmpty ? prefix : "\(prefix): \(trimmed.suffix(300))"
+                    result.error = MCPDiagnosticRedactor.redact(exitMessage, server: server, environment: environment)
+                } else {
+                    result.error = MCPDiagnosticRedactor.redact(rawError, server: server, environment: environment)
+                }
+            } else {
+                result.error = MCPDiagnosticRedactor.redact(errorText(error), server: server, environment: environment)
+            }
             result.httpStatusCode = (error as? MCPError)?.httpStatusCode
+        }
+        if let client = activeStdioClient {
+            if redactedFullStderr == nil {
+                result.stderrTail = MCPDiagnosticRedactor.redactTail(client.stderrText, maxLength: 2000, server: server, environment: environment)
+            }
+            client.stop()
         }
         result.totalMs = Date().timeIntervalSince(started) * 1000
         return result
+    }
+
+    /// Matches `MCPStdioClient`'s termination error format (`server exited with status N: <raw tail>`
+    /// or `server killed by signal N: <raw tail>`) so the stderr excerpt can be rebuilt from already-redacted
+    /// `stderrText` instead of retaining a pre-redaction 300-character slice.
+    static func stdioTerminationPrefix(_ message: String) -> String? {
+        for stem in ["server exited with status ", "server killed by signal "] {
+            guard message.hasPrefix(stem) else { continue }
+            let rest = message.dropFirst(stem.count)
+            guard let colon = rest.range(of: ": ") else { continue }
+            let code = rest[..<colon.lowerBound]
+            guard !code.isEmpty, Int(code) != nil else { continue }
+            return String(message[..<colon.lowerBound])
+        }
+        return nil
     }
 
     static func errorText(_ error: any Error) -> String { MCPProbe.errorText(error) }

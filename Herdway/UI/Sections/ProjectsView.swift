@@ -96,7 +96,6 @@ struct ProjectsView: View {
                 .takingOfferedSpace()
                 .frame(minWidth: 260, idealWidth: 296, maxWidth: 380)
                 .herdwaySearchable(text: $search, prompt: "Filter projects")
-                .onAppear { consumeProjectRequest() }
                 .onChange(of: model.projectRequest) { consumeProjectRequest() }
                 .onChange(of: model.inventory.projects.isEmpty) { consumeProjectRequest() }
                 .onChange(of: selected) { _, path in if let path { storedSelection = path } }
@@ -105,7 +104,7 @@ struct ProjectsView: View {
                 // for it rather than running once on an empty list.
                 .task(id: visible.map(\.path)) {
                     if consumeProjectRequest() { return }
-                    selectDefaultProject(in: visible)
+                    selectDefaultProject(in: rows)
                 }
                 // File ▸ Reveal in Finder (⌥⌘R) and Edit ▸ Copy Path (⌥⌘C) act on the project on screen.
                 .focusedSceneValue(\.finderSelection, selectedProject.map(DiskLocation.project))
@@ -565,10 +564,7 @@ struct ProjectDetail: View {
                             }
                             .buttonStyle(NavigationRowButtonStyle())
                             .help("Open \(RecentSessions.title(r)) in Sessions")
-                            .task(id: r) {
-                                await model.resumeLocations.check(r)
-                                await model.prepareContinuation(r)
-                            }
+                            .modifier(SessionRowPreparation(session: r))
                             if r.childCount > 0 { Text("+\(r.childCount)↳").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).help(Format.count(r.childCount, "spawned run")) }
                         }
                     }.width(min: 96, ideal: 116)

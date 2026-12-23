@@ -312,7 +312,7 @@ struct KeyValue: View {
     var mono = false
     init(_ key: String, _ value: String, mono: Bool = false) { self.key = key; self.value = value; self.mono = mono }
     var body: some View {
-        LabeledContent(key) {
+        LabeledContent(HerdwayL10n.string(key)) {
             Text(value).font(mono ? .caption.monospaced() : .callout).textSelection(.enabled).multilineTextAlignment(.trailing).lineLimit(4)
         }
     }

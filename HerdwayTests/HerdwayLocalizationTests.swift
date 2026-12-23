@@ -142,4 +142,37 @@ import Testing
             }
         }
     }
+
+    @MainActor @Test func paletteDiagnosticAndChromeStringsFollowLiveLanguageSwitches() {
+        let enDestinations = PaletteCatalog.destinations.map(\.title)
+        let enCommands = PaletteCatalog.commands.map(\.title)
+        #expect(enDestinations.contains("Overview"))
+        #expect(enCommands.contains("Open Settings"))
+
+        let model = AppModel()
+        for lang in HerdwayLanguage.allCases where lang != .en {
+            HerdwayLocalization.withLanguage(lang) {
+                let localizedDestinations = PaletteCatalog.destinations.map(\.title)
+                let localizedCommands = PaletteCatalog.commands.map(\.title)
+                #expect(localizedDestinations != enDestinations, "Palette destinations stayed English in \(lang.rawValue)")
+                #expect(localizedCommands != enCommands, "Palette commands stayed English in \(lang.rawValue)")
+                #expect(PaletteScope.all.title != "Everything", "PaletteScope.all stayed English in \(lang.rawValue)")
+                #expect(PaletteScope.projects.title != "Projects", "PaletteScope.projects stayed English in \(lang.rawValue)")
+                #expect(MCPColumn.lastCheck.title != "Last check", "MCPColumn.lastCheck stayed English in \(lang.rawValue)")
+                #expect(SessionsView.DetailPane.timeline.title != "Timeline", "DetailPane.timeline stayed English in \(lang.rawValue)")
+                #expect(SessionTimelinePane.InputScope.thisSession.title != "This session", "InputScope.thisSession stayed English in \(lang.rawValue)")
+                #expect(model.lastRefreshDescription != "not scanned yet", "lastRefreshDescription stayed English in \(lang.rawValue)")
+                let settingsRow = HelpGuide.shortcutRows.first { $0.keys == "⌘," }
+                #expect(settingsRow?.action != "Settings", "HelpGuide Settings row stayed English in \(lang.rawValue)")
+
+                // Localized scan phase labels >= 24 chars must never be truncated or glued to timing values.
+                var input = DiagnosticReportInput()
+                input.phases = ScanPhase.allCases.map { ($0.label, "0.12 s") }
+                let report = DiagnosticReport.render(input)
+                for phase in ScanPhase.allCases {
+                    #expect(report.contains("  \(phase.label)  "), "Phase label '\(phase.label)' truncated or missing padding in \(lang.rawValue)")
+                }
+            }
+        }
+    }
 }

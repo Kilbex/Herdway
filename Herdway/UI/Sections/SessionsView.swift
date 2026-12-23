@@ -79,7 +79,7 @@ struct SessionsView: View {
     enum DetailPane: String, CaseIterable, Identifiable {
         case passages, timeline
         var id: String { rawValue }
-        var title: String { self == .passages ? "Passages" : "Timeline" }
+        var title: String { HerdwayL10n.string(self == .passages ? "Passages" : "Timeline") }
     }
 
     /// Whether the screen opens already searching the transcripts for its words, and whether it has yet.
@@ -259,8 +259,8 @@ struct SessionsView: View {
                 } else if comparator.keyPath == \SessionRecord.filesChanged {
                     // The Files cell counts a session's spawned runs' files with its own here; a record not read sorts
                     // below one that changed nothing.
-                    let left = lhs.fileEdits == nil ? -1 : lhs.filesChangedInTree ?? lhs.filesChanged ?? 0
-                    let right = rhs.fileEdits == nil ? -1 : rhs.filesChangedInTree ?? rhs.filesChanged ?? 0
+                    let left = (lhs.fileEdits == nil || lhs.fileEditsUnread == true) ? -1 : (lhs.filesChangedInTree ?? lhs.filesChanged ?? 0)
+                    let right = (rhs.fileEdits == nil || rhs.fileEditsUnread == true) ? -1 : (rhs.filesChangedInTree ?? rhs.filesChanged ?? 0)
                     if left != right { return comparator.order == .forward ? left < right : left > right }
                 } else {
                     let result = comparator.compare(lhs, rhs)
@@ -658,7 +658,13 @@ struct SessionsView: View {
         Toggle("Hide spawned runs", isOn: $model.sessionQuery.hideChildRuns)
             .toggleStyle(.checkbox).controlSize(.small).fixedSize()
             .help("Include spawned usage in the parent session or list each run separately")
-        SessionColumnsMenu(customization: $columnCustomization)
+        SessionColumnsMenu(
+            customization: $columnCustomization,
+            availableColumns: SessionColumn.optional.filter { col in
+                (col != .project || projectFilter == .all) &&
+                (col != .cost || model.preferences.showEstimatedCosts)
+            }
+        )
     }
 
     private func issueFilters(compact: Bool) -> some View {
@@ -1568,7 +1574,7 @@ struct SessionTimelinePane: View {
     enum InputScope: String, CaseIterable, Identifiable {
         case thisSession, allSessions
         var id: String { rawValue }
-        var title: String { self == .thisSession ? "This session" : "All sessions" }
+        var title: String { HerdwayL10n.string(self == .thisSession ? "This session" : "All sessions") }
     }
 
     var body: some View {
@@ -1771,6 +1777,7 @@ struct SessionTimelinePane: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             RequestTimelineChart(timeline: timeline, onSelectPath: { path in
+                scope = .thisSession
                 selectedInput = LargestInputs.session(timeline).first { $0.path == path }?.id
             })
             // One chart per session. A timeline already in the store is drawn at once, so the chart never left the
@@ -1924,7 +1931,7 @@ struct SessionTimelinePane: View {
 
 /// Prepares resume and continuation availability for a visible session row without forcing uncached
 /// continuation lookups on every mount or scroll; `force: true` only runs when `memoryRevision` advances.
-private struct SessionRowPreparation: ViewModifier {
+struct SessionRowPreparation: ViewModifier {
     @EnvironmentObject private var model: AppModel
     let session: SessionRecord
     @State private var lastMemoryRevision: Int?

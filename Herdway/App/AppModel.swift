@@ -1056,10 +1056,10 @@ final class AppModel: ObservableObject {
 
     private static func askToKeepRunning() -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Keep Herdway in the menu bar?"
-        alert.informativeText = "Work notes and notices stop when Herdway quits. Closing the window keeps them going."
-        alert.addButton(withTitle: "Keep in Menu Bar")
-        alert.addButton(withTitle: "Quit Completely")
+        alert.messageText = HerdwayL10n.string("Keep Herdway in the menu bar?")
+        alert.informativeText = HerdwayL10n.string("Work notes and notices stop when Herdway quits. Closing the window keeps them going.")
+        alert.addButton(withTitle: HerdwayL10n.string("Keep in Menu Bar"))
+        alert.addButton(withTitle: HerdwayL10n.string("Quit Completely"))
         return alert.runModal() == .alertFirstButtonReturn
     }
 
@@ -2564,6 +2564,7 @@ final class AppModel: ObservableObject {
     /// A click on a live-session notice: that session's app to the front, or — when it has none, or the session
     /// has ended since — Herdway's Live Runtime, which says what is running now.
     func openFromLiveNotice(_ watchKey: String) {
+        guard !privacyMode else { return }
         if let session = runtime.liveSessions.first(where: { $0.watchKey == watchKey }), jump(to: session) { return }
         navigate(to: .runtime)
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: NSWorkspace.OpenConfiguration())
@@ -2704,9 +2705,9 @@ final class AppModel: ObservableObject {
     // MARK: Derived
 
     var lastRefreshDescription: String {
-        guard let lastRefresh else { return "not scanned yet" }
-        if Date().timeIntervalSince(lastRefresh) < 5 { return "just updated" }
-        return "updated \(Format.relative(lastRefresh))"
+        guard let lastRefresh else { return HerdwayL10n.string("not scanned yet") }
+        if Date().timeIntervalSince(lastRefresh) < 5 { return HerdwayL10n.string("just updated") }
+        return HerdwayL10n.format("updated %@", Format.relative(lastRefresh))
     }
 
     /// The three counts every surface uses — sidebar, Overview, menu bar, the sidebar pulse and the Doctor's header — so
@@ -2721,7 +2722,7 @@ final class AppModel: ObservableObject {
     var findingSummary: String {
         let counts = findingCounts
         let parts = FindingBucket.allCases.compactMap { b in (counts[b] ?? 0) > 0 ? b.phrase(counts[b] ?? 0) : nil }
-        return parts.isEmpty ? "Nothing to report" : parts.joined(separator: " · ")
+        return parts.isEmpty ? HerdwayL10n.string("Nothing to report") : parts.joined(separator: " · ")
     }
 
     /// Findings someone has marked reviewed whose review still holds, highest first.

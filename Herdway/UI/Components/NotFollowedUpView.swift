@@ -75,6 +75,10 @@ struct LastReplyView: View {
         let cut = joined.prefix(limit)
         var atWord = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
         while let last = atWord.last, " ,;:—–-…".contains(last) { atWord = atWord.dropLast() }
+        if atWord.isEmpty || atWord.count < limit / 2 {
+            atWord = cut
+            while let last = atWord.last, " ,;:—–-…".contains(last) { atWord = atWord.dropLast() }
+        }
         return String(atWord) + "…"
     }
 }

@@ -105,9 +105,15 @@ struct AntigravityLiveReader {
                 } else {
                     context = Context()
                 }
-                let end = record?.lastTurnEnding
+                let currentEnd: TurnEnding? = {
+                    guard let end = record?.lastTurnEnding else { return nil }
+                    if let inputAt = s.lastUserInput {
+                        guard let endAt = end.at, endAt.timeIntervalSince(inputAt) >= -1 else { return nil }
+                    }
+                    return end
+                }()
                 var item = LiveSession(agent: .antigravity, sessionId: s.id, pid: pid ?? (servers.count == 1 ? servers[0].pid : nil),
-                    name: s.name ?? "Antigravity", cwd: record?.projectPath.nonEmpty ?? (s.workspaces.count == 1 ? s.workspaces[0] : ""),
+                    name: s.name ?? record?.title.nonEmpty ?? "Antigravity", cwd: record?.projectPath.nonEmpty ?? (s.workspaces.count == 1 ? s.workspaces[0] : ""),
                     projectAssociation: record?.projectAssociation, status: s.status, startedAt: record?.startedAt, version: nil,
                     transcriptPath: file.path, contextTokens: context.series.last, contextWindow: context.window,
                     usage: nil, costEstimate: nil, lastActivity: s.lastModified, model: context.model, isProcessAlive: true)
@@ -116,11 +122,12 @@ struct AntigravityLiveReader {
                 item.contextSeries = context.series
                 item.contextSeriesFromTail = context.series.count == ProcessMonitor.liveSeriesLimit
                 let ranFor = s.lastModified.flatMap { end in s.lastUserInput.map { max(0, end.timeIntervalSince($0)) } }
-                let liveProblem = !working ? end.flatMap {
+                let liveProblem = !working ? currentEnd.flatMap {
                     ($0.kind == .finished || $0.kind == .stoppedByYou) ? nil : TurnEnding.liveCode(for: $0)
                 } : nil
-                item.turn = LiveTurn(phase: working ? .working : .ready, since: working ? s.lastUserInput : s.lastModified,
-                    ranFor: working ? nil : ranFor, interrupted: !working && end?.kind == .stoppedByYou,
+                item.turn = LiveTurn(finished: !working && currentEnd?.kind == .finished ? true : nil,
+                    phase: working ? .working : .ready, since: working ? s.lastUserInput : s.lastModified,
+                    ranFor: working ? nil : ranFor, interrupted: !working && currentEnd?.kind == .stoppedByYou,
                     problem: liveProblem)
                 result.append(item)
             }

@@ -122,6 +122,7 @@ extension ProjectMemoryClient {
                 return MemoryDeliveryStatus.build(eligible, since: .distantPast, surfaces: Array(Set(corrected.compactMap(\.hostSurface))))
             } ?? []
             let switches = MemoryReach.adjacentSwitchCounts(ordinary)
+            let switchesBySurface = MemoryReach.adjacentSwitchesWithinDayBySurface(ordinary)
             let byRanker = Dictionary(grouping: calls, by: { $0.1.ranker ?? "unmeasured" }).mapValues { MemoryPilotReport.recalls($0, labels: labels) }
             let bySurface = rows.map { row -> MemoryJSON in
                 var value = MemoryPilotReport.activity(row).object!
@@ -129,7 +130,7 @@ extension ProjectMemoryClient {
                 let hostCalls = visible.flatMap { session in (session.memoryCalls ?? []).filter { $0.tool == "recall" }.map { (session, $0) } }
                 value["recall_activity"] = MemoryPilotReport.recalls(hostCalls, labels: labels)
                 value["by_ranker"] = .object(Dictionary(grouping: hostCalls, by: { $0.1.ranker ?? "unmeasured" }).mapValues { MemoryPilotReport.recalls($0, labels: labels) })
-                value["switches_within_day"] = .number(Double(MemoryReach.adjacentSwitchCounts(visible).withinDay))
+                value["switches_within_day"] = .number(Double(switchesBySurface[row.surface] ?? 0))
                 value["reexplained"] = .number(Double(visible.filter { labels.pickupMarks[$0.id] == "reexplained" }.count))
                 return .object(value)
             }

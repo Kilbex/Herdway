@@ -204,4 +204,50 @@ enum MCPDiagnosticRedactor {
             homePath: FS.home.path
         )
     }
+
+    /// Redacts `value` without prefix truncation so callers can safely slice a tail afterward
+    /// without splitting a secret across the boundary.
+    static func redactUnbounded(_ value: String, server: MCPServerRecord, environment: [String: String]? = nil) -> String {
+        let inputs = redactionInputs(server, environment: environment)
+        return MCPRedactor.redactUnbounded(value, spec: inputs.spec, environment: inputs.environment)
+    }
+
+    /// Redacts `value` before taking its trailing `maxLength` characters.
+    static func redactTail(_ value: String, maxLength: Int = 2000, server: MCPServerRecord, environment: [String: String]? = nil) -> String {
+        let inputs = redactionInputs(server, environment: environment)
+        return MCPRedactor.redactTail(value, maxLength: maxLength, spec: inputs.spec, environment: inputs.environment)
+    }
+
+    private static func redactionInputs(_ server: MCPServerRecord, environment: [String: String]?) -> (spec: MCPServerSpec, environment: [String: String]) {
+        var env = MCPBench.agentEnvironment(server, over: environment ?? LoginEnvironment.shared.environmentWithoutResolving)
+        for (key, value) in MCPScanner.placeholders(agent: server.agent, pluginId: server.pluginId, sourceFile: server.sourceFile) {
+            env[key] = value
+        }
+        if env["HOME"]?.isEmpty != false {
+            env["HOME"] = FS.home.path
+        }
+        let scope: MCPConfigScope = switch server.scope {
+        case .user: .user
+        case .project: .project
+        case .plugin: .plugin
+        case .shared, .system, .enterprise: .adhoc
+        }
+        let spec = MCPServerSpec(
+            name: server.name,
+            agent: MCPAgent(rawValue: server.agent.rawValue),
+            scope: scope,
+            transport: server.transport,
+            command: server.command,
+            args: server.args,
+            env: server.env,
+            url: server.url,
+            headers: server.headers,
+            cwd: server.cwd,
+            sourceFile: server.sourceFile,
+            projectPath: server.benchWorkingDirectory ?? server.projectPath,
+            enabled: server.enabled,
+            startupTimeoutSec: server.startupTimeoutSec
+        )
+        return (spec, env)
+    }
 }

@@ -179,7 +179,7 @@ enum JSONC {
     static let fileLimit: Int64 = 256 << 20
 
     static func object(at url: URL) -> [String: Any]? {
-        guard FS.fileSize(url) <= fileLimit, let d = FS.readData(url) else { return nil }
+        guard FS.targetFileSize(url) <= fileLimit, let d = FS.readData(url) else { return nil }
         return parse(d) as? [String: Any]
     }
 
@@ -213,7 +213,7 @@ enum JSONC {
 
     /// The object in a file Claude Code reads strictly; nil when it would reject the file, or the file is not an object.
     static func strictObject(at url: URL) -> [String: Any]? {
-        guard FS.fileSize(url) <= fileLimit, let d = FS.readData(url), strictError(d) == nil else { return nil }
+        guard FS.targetFileSize(url) <= fileLimit, let d = FS.readData(url), strictError(d) == nil else { return nil }
         let body = d.starts(with: [0xEF, 0xBB, 0xBF]) ? d.dropFirst(3) : d[...]
         if String(decoding: body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [:] }
         return (try? JSONSerialization.jsonObject(with: Data(body), options: [])) as? [String: Any]
@@ -288,7 +288,7 @@ enum JSONC {
 
     /// Detailed parse error text for the Doctor, or nil when the file parses.
     static func validationError(at url: URL) -> String? {
-        guard FS.fileSize(url) <= fileLimit else { return "it exceeds the \(fileLimit / (1 << 20)) MiB configuration read limit" }
+        guard FS.targetFileSize(url) <= fileLimit else { return "it exceeds the \(fileLimit / (1 << 20)) MiB configuration read limit" }
         guard let d = FS.readData(url) else { return "unreadable" }
         if !nestsTooDeep(d), (try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])) != nil { return nil }
         // Use the same limits as `parse`: a rejected config must not be declared valid here, nor

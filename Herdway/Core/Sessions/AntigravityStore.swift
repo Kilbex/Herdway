@@ -266,7 +266,7 @@ enum AntigravitySummaries {
         var wanted = ["conversation_id", "title", "preview", "step_count", "last_modified_time", "workspace_uris", "status", "project_id",
                       "parent_conversation_id", "last_user_input_time", "not_fully_idle", "app_data_dir", "killed"]
         if liveLockIDs != nil {
-            wanted.removeAll { ["preview", "step_count", "project_id"].contains($0) }
+            wanted.removeAll { ["step_count", "project_id"].contains($0) }
         }
         return SQLite.answer(columns: wanted, required: ["conversation_id"], from: "conversation_summaries", path: db.path, tail: { present in
             var clause = ""

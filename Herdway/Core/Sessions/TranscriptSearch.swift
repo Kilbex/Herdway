@@ -661,84 +661,216 @@ extension TranscriptSearch {
     private static let claudeToolResult = needle("\"tool_use_id\"")
     static let claudeHeadBytes = 2_048
 
-    /// Whether the bounded head of a user record may contain speech beside a tool result. Only direct
-    /// `message.content` blocks count: MCP results often have their own nested text blocks. Track strings
-    /// and escapes without parsing or copying the tool output; unfamiliar shapes stay candidates.
+    /// Incremental structural scanner for Claude Code `user` lines containing `tool_use_id`.
+    /// Only direct `message.content` array blocks count: MCP tool results can carry nested text blocks.
+    /// Scans without parsing or copying string payloads so a user prompt or fork directive after a long
+    /// `tool_result` is never missed, while a multi-megabyte tool-only line is still proven tool-only in O(1) memory.
+    private struct ClaudeUserTextScanner {
+        enum Verdict { case undecided, mayHaveText, toolOnly }
+        private enum Key { case none, message, content, type, other }
+        private enum ExpectedValue { case none, messageBrace, contentBracket, blockTypeQuote, blockTypeString }
+
+        private(set) var verdict: Verdict = .undecided
+        private var depth = 0
+        private var messageDepth: Int?
+        private var contentDepth: Int?
+        private var blockTypeKnown: Bool?
+        private var inString = false
+        private var escaped = false
+        private var capturingKey = false
+        private var keyBytes: [UInt8] = []
+        private var lastKey: Key = .none
+        private var expectingValue: ExpectedValue = .none
+        private var typeBytes: [UInt8] = []
+
+        private static let messageName = Array("message".utf8)
+        private static let contentName = Array("content".utf8)
+        private static let typeName = Array("type".utf8)
+        private static let textName = Array("text".utf8)
+        private static let toolResultName = Array("tool_result".utf8)
+
+        private mutating func decide(_ v: Verdict) -> Verdict {
+            verdict = v
+            return v
+        }
+
+        private func classifyKey() -> Key {
+            if keyBytes == Self.messageName { return .message }
+            if keyBytes == Self.contentName { return .content }
+            if keyBytes == Self.typeName { return .type }
+            return .other
+        }
+
+        @discardableResult
+        mutating func feed(_ bytes: UnsafeBufferPointer<UInt8>) -> Verdict {
+            guard verdict == .undecided, let base = bytes.baseAddress else { return verdict }
+            let n = bytes.count
+            var i = 0
+            while i < n {
+                let byte = base[i]
+                if inString {
+                    if expectingValue == .blockTypeString {
+                        if byte == UInt8(ascii: "\\") { return decide(.mayHaveText) }
+                        if byte == UInt8(ascii: "\"") {
+                            inString = false
+                            expectingValue = .none
+                            if typeBytes == Self.textName { return decide(.mayHaveText) }
+                            guard typeBytes == Self.toolResultName else { return decide(.mayHaveText) }
+                            blockTypeKnown = true
+                        } else {
+                            if typeBytes.count >= Self.toolResultName.count { return decide(.mayHaveText) }
+                            typeBytes.append(byte)
+                        }
+                        i += 1
+                        continue
+                    }
+                    if capturingKey {
+                        if escaped {
+                            escaped = false
+                            capturingKey = false
+                        } else if byte == UInt8(ascii: "\\") {
+                            escaped = true
+                            capturingKey = false
+                        } else if byte == UInt8(ascii: "\"") {
+                            inString = false
+                            capturingKey = false
+                            lastKey = classifyKey()
+                        } else if keyBytes.count >= Self.messageName.count {
+                            capturingKey = false
+                        } else {
+                            keyBytes.append(byte)
+                        }
+                        i += 1
+                        continue
+                    }
+                    if escaped {
+                        escaped = false
+                        i += 1
+                        continue
+                    }
+                    while i < n {
+                        let b = base[i]
+                        if b == UInt8(ascii: "\"") {
+                            inString = false
+                            lastKey = .other
+                            i += 1
+                            break
+                        }
+                        if b == UInt8(ascii: "\\") {
+                            escaped = true
+                            i += 1
+                            break
+                        }
+                        i += 1
+                    }
+                    continue
+                }
+
+                if expectingValue != .none {
+                    if byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D {
+                        i += 1
+                        continue
+                    }
+                    switch expectingValue {
+                    case .messageBrace:
+                        guard byte == UInt8(ascii: "{") else { return decide(.mayHaveText) }
+                        expectingValue = .none
+                        depth += 1
+                        messageDepth = depth
+                        lastKey = .none
+                    case .contentBracket:
+                        guard byte == UInt8(ascii: "[") else { return decide(.mayHaveText) }
+                        expectingValue = .none
+                        depth += 1
+                        contentDepth = depth
+                        lastKey = .none
+                    case .blockTypeQuote:
+                        guard byte == UInt8(ascii: "\"") else { return decide(.mayHaveText) }
+                        expectingValue = .blockTypeString
+                        inString = true
+                        escaped = false
+                        capturingKey = false
+                        typeBytes.removeAll(keepingCapacity: true)
+                    case .blockTypeString, .none:
+                        break
+                    }
+                    i += 1
+                    continue
+                }
+
+                switch byte {
+                case UInt8(ascii: "\""):
+                    if depth == contentDepth { return decide(.mayHaveText) } // an unfamiliar non-object content block
+                    inString = true
+                    escaped = false
+                    lastKey = .none
+                    if depth == 1 || depth == messageDepth || (contentDepth != nil && depth == contentDepth! + 1) {
+                        capturingKey = true
+                        keyBytes.removeAll(keepingCapacity: true)
+                    } else {
+                        capturingKey = false
+                    }
+                case UInt8(ascii: "{"), UInt8(ascii: "["):
+                    depth += 1
+                    lastKey = .none
+                    if let contentDepth, depth == contentDepth + 1 {
+                        guard byte == UInt8(ascii: "{") else { return decide(.mayHaveText) }
+                        blockTypeKnown = false
+                    }
+                case UInt8(ascii: "}"), UInt8(ascii: "]"):
+                    if let contentDepth, depth == contentDepth + 1 {
+                        guard blockTypeKnown == true else { return decide(.mayHaveText) }
+                        blockTypeKnown = nil
+                    }
+                    if depth == contentDepth {
+                        contentDepth = nil
+                        return decide(.toolOnly)
+                    }
+                    if depth == messageDepth { messageDepth = nil }
+                    guard depth > 0 else { return decide(.mayHaveText) }
+                    depth -= 1
+                    lastKey = .none
+                case UInt8(ascii: ":"):
+                    let key = lastKey
+                    lastKey = .none
+                    guard key != .none else { return decide(.mayHaveText) }
+                    if depth == 1, key == .message {
+                        expectingValue = .messageBrace
+                    } else if depth == messageDepth, key == .content {
+                        expectingValue = .contentBracket
+                    } else if let contentDepth, depth == contentDepth + 1, key == .type {
+                        expectingValue = .blockTypeQuote
+                    }
+                case 0x20, 0x09, 0x0A, 0x0D:
+                    break
+                case UInt8(ascii: ","):
+                    lastKey = .none
+                default:
+                    if depth == contentDepth { return decide(.mayHaveText) }
+                    lastKey = .none
+                }
+                i += 1
+            }
+            return verdict
+        }
+
+        func mayHaveUserText() -> Bool { verdict != .toolOnly }
+    }
+
+    private static func isClaudeUserToolResultHead(_ line: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard let base = line.baseAddress, line.count > 0 else { return false }
+        let limit = min(line.count, 512)
+        let toolUse: StaticString = "\"tool_use_id\""
+        let userType: StaticString = "\"type\":\"user\""
+        return memmem(base, limit, toolUse.utf8Start, toolUse.utf8CodeUnitCount) != nil
+            && memmem(base, limit, userType.utf8Start, userType.utf8CodeUnitCount) != nil
+    }
+
+    /// Whether a Claude Code user record may contain speech beside a tool result.
     private static func claudeMayHaveUserText(_ line: UnsafeBufferPointer<UInt8>) -> Bool {
-        guard let base = line.baseAddress else { return true }
-        let n = min(line.count, claudeHeadBytes)
-        if line.count >= claudeHeadBytes {
-            // The earlier prefilter retained any sibling text marker in the head. A nested MCP block
-            // can have that marker too; preserve that candidate when the head ends before a later user
-            // directive could be examined. Fully examined tool-only records can still be ruled out.
-            let siblingText: StaticString = "},{\"type\":\"text\""
-            if memmem(base, n, siblingText.utf8Start, siblingText.utf8CodeUnitCount) != nil { return true }
-        }
-        var depth = 0, messageDepth: Int?, contentDepth: Int?
-        var foundContent = false, blockTypeKnown: Bool?
-        var inString = false, escaped = false, stringStart = 0
-        var candidate: Range<Int>?
-        func same(_ range: Range<Int>, _ name: StaticString) -> Bool {
-            range.count == name.utf8CodeUnitCount && memcmp(base + range.lowerBound, name.utf8Start, range.count) == 0
-        }
-        func value(at start: Int, is name: StaticString) -> Bool {
-            let length = name.utf8CodeUnitCount
-            return start + length + 1 < n && base[start] == UInt8(ascii: "\"")
-                && memcmp(base + start + 1, name.utf8Start, length) == 0
-                && base[start + length + 1] == UInt8(ascii: "\"")
-        }
-        for i in 0..<n {
-            let byte = base[i]
-            if inString {
-                if escaped { escaped = false }
-                else if byte == UInt8(ascii: "\\") { escaped = true }
-                else if byte == UInt8(ascii: "\"") { inString = false; candidate = stringStart..<i }
-                continue
-            }
-            switch byte {
-            case UInt8(ascii: "\""):
-                if depth == contentDepth { return true } // an unfamiliar non-object content block
-                inString = true; stringStart = i + 1; candidate = nil
-            case UInt8(ascii: "{"), UInt8(ascii: "["):
-                depth += 1; candidate = nil
-                if let contentDepth, depth == contentDepth + 1 {
-                    guard byte == UInt8(ascii: "{") else { return true }
-                    blockTypeKnown = false
-                }
-            case UInt8(ascii: "}"), UInt8(ascii: "]"):
-                if let contentDepth, depth == contentDepth + 1 {
-                    guard blockTypeKnown == true else { return true }
-                    blockTypeKnown = nil
-                }
-                if depth == contentDepth { contentDepth = nil }
-                if depth == messageDepth { messageDepth = nil }
-                guard depth > 0 else { return true }
-                depth -= 1; candidate = nil
-            case UInt8(ascii: ":"):
-                let key = candidate; candidate = nil
-                guard let key else { return true }
-                var start = i + 1
-                while start < n, [0x20, 0x09, 0x0A, 0x0D].contains(base[start]) { start += 1 }
-                guard start < n else { return true }
-                if depth == 1, same(key, "message") {
-                    guard base[start] == UInt8(ascii: "{") else { return true }
-                    messageDepth = depth + 1
-                } else if depth == messageDepth, same(key, "content") {
-                    guard base[start] == UInt8(ascii: "[") else { return true }
-                    contentDepth = depth + 1; foundContent = true
-                } else if let contentDepth, depth == contentDepth + 1, same(key, "type") {
-                    if value(at: start, is: "text") { return true }
-                    guard value(at: start, is: "tool_result") else { return true }
-                    blockTypeKnown = true
-                }
-            case 0x20, 0x09, 0x0A, 0x0D, UInt8(ascii: ","): break
-            default:
-                if depth == contentDepth { return true }
-                candidate = nil
-            }
-        }
-        // A block whose type lies beyond the bounded head is unfamiliar, rather than proven tool-only.
-        return !foundContent || blockTypeKnown == false
+        var scanner = ClaudeUserTextScanner()
+        scanner.feed(line)
+        return scanner.mayHaveUserText()
     }
 
     /// What one line of a Claude Code transcript says.
@@ -1344,6 +1476,7 @@ extension TranscriptSearch {
     /// `scanLines` over any `ByteReader`. The bytes it reports are the ones `reading` handed it.
     static func scanLines(reading: ByteReader, pattern: BytePattern, limits: Limits = .standard,
                           mayMatter: ((UnsafeBufferPointer<UInt8>) -> Bool)? = nil,
+                          claudeToolOnlySkip: Bool = false,
                           unmatched: ((Data) -> Void)? = nil,
                           isCancelled: () -> Bool, _ candidate: (Data) -> Void) -> ReadEnd {
         let chunk = max(1, limits.chunkBytes)
@@ -1354,6 +1487,15 @@ extension TranscriptSearch {
         var skipping = false    // inside a line that is not being kept: discard up to its newline
         var total: Int64 = 0
         var oversize = 0
+        var activeClaudeScanner: ClaudeUserTextScanner?
+        var activeClaudeScanned = 0
+        var claudeLineChecked = false
+        var skippingClaudeScanner: ClaudeUserTextScanner?
+        func resetLineScan() {
+            activeClaudeScanner = nil
+            activeClaudeScanned = 0
+            claudeLineChecked = false
+        }
 
         func candidates(upTo end: Int) -> Bool {
             let base = buffer.assumingMemoryBound(to: UInt8.self)
@@ -1420,11 +1562,26 @@ extension TranscriptSearch {
             var fresh = length      // where the bytes without a known newline begin
             length += n
             if skipping {
-                guard let newline = memchr(buffer, 0x0A, length) else { length = 0; continue }
-                let after = buffer.distance(to: UnsafeMutableRawPointer(newline)) + 1
+                let base = buffer.assumingMemoryBound(to: UInt8.self)
+                guard let newline = memchr(buffer, 0x0A, length) else {
+                    if var scanner = skippingClaudeScanner {
+                        scanner.feed(UnsafeBufferPointer(start: UnsafePointer(base), count: length))
+                        skippingClaudeScanner = scanner
+                    }
+                    length = 0
+                    continue
+                }
+                let nl = buffer.distance(to: UnsafeMutableRawPointer(newline))
+                if var scanner = skippingClaudeScanner {
+                    scanner.feed(UnsafeBufferPointer(start: UnsafePointer(base), count: nl))
+                    if scanner.mayHaveUserText() { oversize += 1 }
+                    skippingClaudeScanner = nil
+                }
+                let after = nl + 1
                 memmove(buffer, buffer + after, length - after)
                 length -= after
                 skipping = false
+                resetLineScan()
                 fresh = 0
             }
             // The last newline among the new bytes: everything before it is whole lines.
@@ -1433,7 +1590,42 @@ extension TranscriptSearch {
             while lastNewline >= fresh, base[lastNewline] != 0x0A { lastNewline -= 1 }
             guard lastNewline >= fresh else {
                 // The buffer is one line that has not ended yet.
-                if let mayMatter, length >= 2_048, !mayMatter(UnsafeBufferPointer(start: UnsafePointer(base), count: length)) {
+                if claudeToolOnlySkip {
+                    if !claudeLineChecked, length >= 512 {
+                        claudeLineChecked = true
+                        let prefix = UnsafeBufferPointer(start: UnsafePointer(base), count: length)
+                        if isClaudeUserToolResultHead(prefix) {
+                            activeClaudeScanner = ClaudeUserTextScanner()
+                            activeClaudeScanned = 0
+                        }
+                    }
+                    if var scanner = activeClaudeScanner {
+                        if activeClaudeScanned < length {
+                            scanner.feed(UnsafeBufferPointer(start: UnsafePointer(base + activeClaudeScanned), count: length - activeClaudeScanned))
+                            activeClaudeScanned = length
+                        }
+                        activeClaudeScanner = scanner
+                        if scanner.verdict == .toolOnly {
+                            skipping = true
+                            skippingClaudeScanner = nil
+                            resetLineScan()
+                            length = 0
+                            continue
+                        }
+                        if length > limits.maxLineBytes {
+                            skipping = true
+                            skippingClaudeScanner = scanner
+                            resetLineScan()
+                            length = 0
+                            continue
+                        }
+                    } else if length > limits.maxLineBytes {
+                        skipping = true
+                        oversize += 1
+                        resetLineScan()
+                        length = 0
+                    }
+                } else if let mayMatter, length >= 2_048, !mayMatter(UnsafeBufferPointer(start: UnsafePointer(base), count: length)) {
                     // Its first bytes already rule it out — `lineMayMatter` reads at most 2,048 — so it
                     // is let go as it arrives instead of being held until it ends. These are the long lines: a
                     // 25 MB tool result buffered by each of eight readers is 200 MB held to be thrown away.
@@ -1450,9 +1642,14 @@ extension TranscriptSearch {
             let carried = length - (lastNewline + 1)
             memmove(buffer, buffer + lastNewline + 1, carried)
             length = carried
+            resetLineScan()
         }
         // A file that does not end in a newline: its last line is still a line.
-        if !skipping, length > 0, !candidates(upTo: length) { return .cancelled }
+        if skipping {
+            if let scanner = skippingClaudeScanner, scanner.mayHaveUserText() { oversize += 1 }
+        } else if length > 0, !candidates(upTo: length) {
+            return .cancelled
+        }
         return .complete(bytes: total, oversizeRecords: oversize)
     }
 
@@ -1505,6 +1702,7 @@ extension TranscriptSearch {
         default: nil
         }
         let end = scanLines(reading: source.read, pattern: query.transcriptAnchor, limits: limits, mayMatter: mayMatter,
+                            claudeToolOnlySkip: agent == .claude && !includeTools,
                             isCancelled: isCancelled) { line in
             switch agent {
             case .codex:

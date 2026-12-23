@@ -2,6 +2,7 @@ import SwiftUI
 
 struct UpdateOffer: View {
     @ObservedObject var schedule: UpdateSchedule
+    var manualChecker: UpdateChecker? = nil
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -30,14 +31,23 @@ struct UpdateOffer: View {
                     Text("\(feed.label) is available.").font(.callout.weight(.medium))
                     Spacer()
                     Button("View Update…") {
+                        Self.prepareUpdatesWindow(from: schedule, into: manualChecker ?? .shared)
                         openWindow(id: HerdwayWindow.updates)
-                        schedule.checker.check()
                     }
                     .buttonStyle(.bordered).controlSize(.small)
                 }
                 .padding(.horizontal, 18).padding(.vertical, 10)
             }
             .background(HerdwayTheme.surface)
+        }
+    }
+
+    @MainActor
+    static func prepareUpdatesWindow(from schedule: UpdateSchedule, into manualChecker: UpdateChecker) {
+        if case .updateAvailable = schedule.checker.state, manualChecker.address == schedule.checker.address {
+            manualChecker.adopt(schedule.checker.state)
+        } else {
+            manualChecker.check()
         }
     }
 }
