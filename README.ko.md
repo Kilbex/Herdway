@@ -5,13 +5,14 @@
 Herdway는 **Claude Code, Codex, Antigravity, Cursor, OpenCode 및 Copilot CLI**를 위한 네이티브 macOS 앱입니다. 각 도구가 Mac에 이미 보관 중인 로컬 기록을 직접 읽어오므로, Herdway 계정을 만들지 않고도 여러 프로젝트에 걸쳐 검색하고, 마무리되지 않은 변경 사항을 검토하며, 설정 문제를 진단할 수 있습니다.
 
 [![CI](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml/badge.svg)](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml)
+[![최신 릴리스](https://img.shields.io/github/v/release/Kilbex/Herdway?label=Download&color=167963)](https://github.com/Kilbex/Herdway/releases/latest)
 [![MIT 라이선스](https://img.shields.io/badge/license-MIT-167963)](LICENSE)
 ![macOS 14.5 이상](https://img.shields.io/badge/macOS-14.5%2B-252936)
 ![Swift 6](https://img.shields.io/badge/Swift-6-e6532c)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · 한국어 · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-[Mac에서 빌드하기](#mac에서-빌드하기) · [인계 흐름 살펴보기](#인계-흐름-살펴보기) · [앱 둘러보기](#앱-둘러보기) · [개인정보 보호 및 권한](#개인정보-보호-및-권한) · [명령줄 도구](#명령줄-도구)
+[다운로드](#다운로드) · [Mac에서 빌드하기](#mac에서-빌드하기) · [인계 흐름 살펴보기](#인계-흐름-살펴보기) · [앱 둘러보기](#앱-둘러보기) · [개인정보 보호 및 권한](#개인정보-보호-및-권한) · [명령줄 도구](#명령줄-도구)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
@@ -30,6 +31,27 @@ Claude Code가 수정 작업 도중 사용 한도에 도달했다고 가정해 �
 4. 터미널에서 열기를 선택하면 같은 폴더에서 새 세션이 시작됩니다. 코드를 편집하기 전에 작업 노트 내용을 현재 워킹 트리와 대조해 검증하도록 에이전트에게 요청하세요.
 
 계속하기 기능은 Claude Code, Codex 또는 Antigravity 클라이언트가 설치된 지원 세션에서 사용할 수 있습니다. 원래 대화를 그대로 이어가고 싶다면 지원되는 세션에서 **Resume in Terminal(터미널에서 재개)**을 사용하세요.
+
+## 다운로드
+
+[GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest)에서 유니버설 macOS 디스크 이미지(**Apple Silicon 및 Intel**, **macOS 14.5 이상**)를 바로 다운로드할 수 있습니다.
+
+1. [최신 릴리스](https://github.com/Kilbex/Herdway/releases/latest)에서 **`Herdway-2.3.0.dmg`**와 **`SHA256SUMS.txt`**를 다운로드하고 필요 시 체크섬을 확인합니다.
+
+   ```sh
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+
+2. DMG를 열고 **Herdway**를 **Applications** 폴더로 드래그합니다.
+3. 디스크 이미지를 추출한 뒤 **Applications**에서 **Herdway**를 실행합니다.
+
+**처음 실행 시(ad-hoc 서명, Apple 미공증):** SHA-256 체크섬은 다운로드한 파일의 무결성을 확인할 뿐 Apple 공증을 대신하지 않습니다. 처음 열 때 macOS가 실행을 차단하면 **완료(Done)**를 누른 뒤 **시스템 설정 → 개인정보 보호 및 보안(System Settings → Privacy & Security)**으로 이동해 **보안(Security)** 항목에서 **확인 없이 열기(Open Anyway)**를 클릭하세요(macOS 15 Sequoia부터는 `Control-click → 열기`로 Gatekeeper를 우회할 수 없습니다). 또는 설치 후 터미널에서 격리 속성을 제거할 수 있습니다.
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Herdway.app
+```
+
+ad-hoc 서명은 빌드마다 달라지므로 업데이트 후 macOS가 데스크탑, 문서 및 다운로드 폴더 접근 권한을 다시 물을 수 있습니다. 권한을 유지하려면 아래 안내에 따라 로컬에서 직접 빌드하고 서명하세요. GitHub Release 빌드에는 내장 업데이트 피드가 없으므로 새 버전 알림은 **Watch → Custom → Releases**를 이용하세요.
 
 ## Mac에서 빌드하기
 

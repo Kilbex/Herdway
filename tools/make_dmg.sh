@@ -59,6 +59,9 @@ APP="$DERIVED/Build/Products/Release/Herdway.app"
 DIST="${HERDWAY_DIST:-$ROOT/dist}"
 RELEASE="${HERDWAY_RELEASE:-0}"
 [[ "$RELEASE" == 0 || "$RELEASE" == 1 ]] || { print -u2 "HERDWAY_RELEASE must be 0 or 1"; exit 1; }
+STRICT_SOURCE="${HERDWAY_STRICT_SOURCE:-0}"
+[[ "$STRICT_SOURCE" == 0 || "$STRICT_SOURCE" == 1 ]] || { print -u2 "HERDWAY_STRICT_SOURCE must be 0 or 1"; exit 1; }
+[[ "$RELEASE" != 1 ]] || STRICT_SOURCE=1
 CHANNEL=preview
 FEED_NAME=herdway-preview.json
 ARTIFACT_SUFFIX=-preview
@@ -68,7 +71,25 @@ if [[ "$RELEASE" == 1 ]]; then
   ARTIFACT_SUFFIX=""
 fi
 RELEASE_SOURCE_COMMIT=""
-[[ "$RELEASE" != 1 ]] || RELEASE_SOURCE_COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+[[ "$STRICT_SOURCE" != 1 ]] || RELEASE_SOURCE_COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+
+herdway_strict_source_preflight() {
+  local changes current_commit
+  changes="$(git -C "$ROOT" status --porcelain --untracked-files=all)" || {
+    print -u2 "cannot establish release source status"; return 1
+  }
+  [[ -z "$changes" ]] || {
+    print -u2 "strict source packaging requires a clean, committed working tree (including untracked files)"; return 1
+  }
+  python3 -B "$ROOT/tools/memory_release.py" check --release || return 1
+  [[ "$(git -C "$ROOT" rev-parse --is-shallow-repository 2>/dev/null)" == false ]] || {
+    print -u2 "strict source packaging requires a full clone: a shallow one's commit count is not the build number"; return 1
+  }
+  current_commit="$(git -C "$ROOT" rev-parse HEAD)" || return 1
+  [[ -n "$current_commit" && "$current_commit" == "$RELEASE_SOURCE_COMMIT" ]] || {
+    print -u2 "the source commit changed during packaging; rebuild before releasing"; return 1
+  }
+}
 
 # Checked before anything is built: the app refuses an address that is not https before making any request, so a
 # build carrying one would ship a check that can never run, and a feed's image link that is not https is dropped.
@@ -93,7 +114,11 @@ if [[ -n "$IDENTITY_IN" ]]; then
 else
   echo "==> No Developer ID in the keychain; the app in this image will be ad-hoc signed."
 fi
-[[ "$RELEASE" != 1 ]] || herdway_release_preflight || exit $?
+if [[ "$RELEASE" == 1 ]]; then
+  herdway_release_preflight || exit $?
+elif [[ "$STRICT_SOURCE" == 1 ]]; then
+  herdway_strict_source_preflight || exit $?
+fi
 
 # All work stays private until the app, image and symbols have passed. A failed run preserves the previous
 # candidate and feed. The lock prevents two packagers from racing on one output folder.
@@ -159,9 +184,11 @@ if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   [[ -f "$ROOT/../QuotaPier/Package.swift" ]] || {
     print -u2 "Herdway builds with the QuotaPier package checked out beside it: expected $ROOT:h/QuotaPier"; exit 1
   }
-  python3 "$ROOT/../MemoPier/tools/prepare-build.py"
-  python3 "$ROOT/tools/memory_release.py" check
-  python3 "$ROOT/tools/memory_release.py" snapshot --inputs "$DERIVED/HerdwayBuildInputs.json"
+  python3 -B "$ROOT/../MemoPier/tools/prepare-build.py"
+  MEMORY_CHECK_FLAGS=()
+  [[ "$STRICT_SOURCE" != 1 ]] || MEMORY_CHECK_FLAGS=(--release)
+  python3 -B "$ROOT/tools/memory_release.py" check "${MEMORY_CHECK_FLAGS[@]}"
+  python3 -B "$ROOT/tools/memory_release.py" snapshot --inputs "$DERIVED/HerdwayBuildInputs.json"
   echo "==> Building Release (build $BUILD_NUMBER, source $REVISION)"
   # A tester's report names this revision; one that ends in -dirty came from a tree nobody can check out again.
   [[ "$REVISION" == *-dirty ]] && echo "    the working tree has uncommitted changes; commit first for a build that can be traced"
@@ -204,9 +231,13 @@ if [[ -n "$FEED_URL_IN" && "$FEED_URL_IN" != "$FEED_URL_IN_APP" ]]; then
   echo "the built app carries a different update address; run again without SKIP_BUILD" >&2
   exit 1
 fi
-if [[ "$RELEASE" == 1 ]]; then
+if [[ "$STRICT_SOURCE" == 1 ]]; then
   [[ "$BUILD" == "$BUILD_NUMBER" && "$REVISION_IN_APP" == "$REVISION" ]] || { print -u2 "the app does not identify the current clean revision/build; rebuild before releasing"; exit 1; }
-  herdway_release_preflight || exit $?
+  if [[ "$RELEASE" == 1 ]]; then
+    herdway_release_preflight || exit $?
+  else
+    herdway_strict_source_preflight || exit $?
+  fi
 fi
 # The server's name alone, for the image's README: scheme, path, query and port taken off. A bracketed IPv6 address
 # is kept whole: cut at its first colon, `https://[2001:db8::1]/…` named the server "[2001".
@@ -242,18 +273,23 @@ STAGED_APP="$STAGE/$VOLNAME/$NAME.app"
 ditto --noextattr --norsrc "$APP" "$STAGED_APP"
 xcrun strip -S -x "$STAGED_APP/Contents/MacOS/$NAME"
 xcrun strip -S -x "$STAGED_APP/Contents/MacOS/memopier"
+# Stripping invalidates the Mach-O signature; Apple Silicon kills an arm64 binary with an invalidated
+# signature (SIGKILL) when memory_release.py audit runs `memopier --version`. Re-sign memopier before
+# auditing; final distribution signing runs after metadata scrubbing below.
+codesign --force --sign - --options runtime \
+  --identifier "$BUNDLE_ID.memopier" "$STAGED_APP/Contents/MacOS/memopier"
 # Seal the private staging copy, before signing. The Xcode product and dSYM stay
 # untouched; Xcode's user-script sandbox remains enabled.
-python3 "$ROOT/tools/memory_release.py" seal --app "$STAGED_APP" --inputs "$DERIVED/HerdwayBuildInputs.json"
+python3 -B "$ROOT/tools/memory_release.py" seal --app "$STAGED_APP" --inputs "$DERIVED/HerdwayBuildInputs.json"
 MEMORY_AUDIT_FLAGS=()
-[[ "$RELEASE" != 1 ]] || MEMORY_AUDIT_FLAGS=(--release)
-python3 "$ROOT/tools/memory_release.py" audit --app "$STAGED_APP" "${MEMORY_AUDIT_FLAGS[@]}"
+[[ "$STRICT_SOURCE" != 1 ]] || MEMORY_AUDIT_FLAGS=(--release)
+python3 -B "$ROOT/tools/memory_release.py" audit --app "$STAGED_APP" "${MEMORY_AUDIT_FLAGS[@]}"
 # Keep the build receipt out of the public image, drop private commit/builder metadata,
 # and clear extended attributes before the final distribution signature.
 if [[ -f "$STAGED_APP/Contents/Resources/HerdwayBuild.json" ]]; then
   mv "$STAGED_APP/Contents/Resources/HerdwayBuild.json" "$STAGE/HerdwayBuild.sealed.json"
 fi
-python3 - "$STAGED_APP" <<'PY'
+python3 -B - "$STAGED_APP" <<'PY'
 import json
 import plistlib
 import sys
@@ -320,6 +356,8 @@ if [[ "$RELEASE" == 1 ]]; then
   herdway_notarized_assessment "$STAGED_APP" || exit $?
 fi
 ln -s /Applications "$STAGE/$VOLNAME/Applications"
+[[ ! -f "$ROOT/LICENSE" ]] || cp "$ROOT/LICENSE" "$STAGE/$VOLNAME/LICENSE"
+[[ ! -f "$ROOT/NOTICE" ]] || cp "$ROOT/NOTICE" "$STAGE/$VOLNAME/NOTICE"
 
 # The README beside the app. Every image gets one, because what Herdway reads and how to remove it are true of
 # every build; the Gatekeeper steps are there unless macOS would open the app without asking.
@@ -372,9 +410,12 @@ It asks when you choose it, or weekly after you opt in, with one request that ca
 identifier or cookie, and it installs nothing: a newer image opens in your
 browser, and you replace the app the way you installed this one."
 else
-  UPDATES="This copy never checks for newer builds; they come from whoever sent you
-this image. Help ▸ Check for Updates… shows which build you have, so you
-can tell them."
+  UPDATES="This copy never checks for newer builds. Look for new releases at:
+
+  https://github.com/Kilbex/Herdway/releases
+
+or from whoever sent you this image. Help ▸ Check for Updates… shows which
+build you have."
 fi
 cat > "$STAGE/$VOLNAME/READ ME FIRST.txt" <<EOF
 $NAME $VERSION (build $BUILD)
@@ -428,14 +469,33 @@ EOF
 
 echo "==> Building the disk image"
 # UDZO with maximum zlib: the app is mostly a single large binary and compresses well.
-hdiutil create \
-  -volname "$VOLNAME" \
-  -srcfolder "$STAGE/$VOLNAME" \
-  -fs HFS+ \
-  -format UDZO \
-  -imagekey zlib-level=9 \
-  -ov \
-  "$WORK_DMG" >/dev/null
+# macOS runners can briefly report "Resource busy" while indexing or flushing the staging tree;
+# retry that transient error with a bounded delay while preserving stderr on final failure.
+HDIUTIL_ATTEMPTS=3
+HDIUTIL_DELAY="${HERDWAY_HDIUTIL_RETRY_DELAY:-2}"
+HDIUTIL_STDERR="$STAGE/hdiutil-create.stderr"
+for ((attempt=1; attempt<=HDIUTIL_ATTEMPTS; attempt++)); do
+  rm -f "$WORK_DMG" "$HDIUTIL_STDERR"
+  if hdiutil create \
+    -volname "$VOLNAME" \
+    -srcfolder "$STAGE/$VOLNAME" \
+    -fs HFS+ \
+    -format UDZO \
+    -imagekey zlib-level=9 \
+    -ov \
+    "$WORK_DMG" >/dev/null 2>"$HDIUTIL_STDERR"; then
+    break
+  else
+    HDIUTIL_RC=$?
+    if (( attempt < HDIUTIL_ATTEMPTS )) && grep -qi 'Resource busy' "$HDIUTIL_STDERR" 2>/dev/null; then
+      print -u2 "    hdiutil create reported Resource busy (attempt $attempt/$HDIUTIL_ATTEMPTS); retrying..."
+      sleep "$HDIUTIL_DELAY"
+      continue
+    fi
+    cat "$HDIUTIL_STDERR" >&2
+    exit "$HDIUTIL_RC"
+  fi
+done
 
 # Sign the image itself where there is an identity to sign it with, so the download carries one signature
 # rather than only the app inside it.
@@ -469,6 +529,8 @@ MOUNTED_REVISION="$(/usr/libexec/PlistBuddy -c 'Print :HerdwaySourceRevision' "$
 MOUNTED_FEED="$(/usr/libexec/PlistBuddy -c 'Print :HerdwayUpdateFeedURL' "$MOUNT/$NAME.app/Contents/Info.plist" 2>/dev/null || true)"
 cmp "$STAGED_APP/Contents/MacOS/$NAME" "$MOUNT/$NAME.app/Contents/MacOS/$NAME"
 [[ -L "$MOUNT/Applications" && "$(readlink "$MOUNT/Applications")" == /Applications && -s "$MOUNT/READ ME FIRST.txt" ]] || { print -u2 "the image is missing its installation instructions or Applications link"; exit 1; }
+[[ ! -f "$ROOT/LICENSE" || -s "$MOUNT/LICENSE" ]] || { print -u2 "the image is missing LICENSE"; exit 1; }
+[[ ! -f "$ROOT/NOTICE" || -s "$MOUNT/NOTICE" ]] || { print -u2 "the image is missing NOTICE"; exit 1; }
 if [[ "$RELEASE" == 1 ]]; then
   xcrun stapler validate "$MOUNT/$NAME.app"
   herdway_notarized_assessment "$MOUNT/$NAME.app" || exit $?
@@ -506,7 +568,11 @@ herdway_write_update_feed "$STAGED_APP" "$WORK_DMG" "$STAGE/$FEED_NAME" "$DMG_UR
   || { echo "could not write $FEED_FILE" >&2; exit 1; }
 # A final clean-source check catches edits made while xcodebuild/notarytool were working. The checksum and
 # feed describe the stapled bytes, never the earlier notarization upload. Nothing is uploaded by this script.
-[[ "$RELEASE" != 1 ]] || herdway_release_preflight || exit $?
+if [[ "$RELEASE" == 1 ]]; then
+  herdway_release_preflight || exit $?
+elif [[ "$STRICT_SOURCE" == 1 ]]; then
+  herdway_strict_source_preflight || exit $?
+fi
 SHA="$(shasum -a 256 "$WORK_DMG" | cut -d' ' -f1)"
 print -r -- "$SHA  ${DMG:t}" > "$STAGE/${DMG:t}.sha256"
 PUBLISH_NAMES=("${DMG:t}" "${DMG:t}.sha256" "$FEED_NAME")

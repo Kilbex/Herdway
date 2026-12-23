@@ -5,13 +5,14 @@
 Herdway es una aplicación nativa de macOS para **Claude Code, Codex, Antigravity, Cursor, OpenCode y Copilot CLI**. Lee los registros que tus herramientas ya guardan en tu Mac. Puedes buscar entre proyectos, revisar cambios sin terminar y diagnosticar problemas de configuración sin crear una cuenta de Herdway.
 
 [![CI](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml/badge.svg)](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml)
+[![Última versión](https://img.shields.io/github/v/release/Kilbex/Herdway?label=Download&color=167963)](https://github.com/Kilbex/Herdway/releases/latest)
 [![Licencia MIT](https://img.shields.io/badge/license-MIT-167963)](LICENSE)
 ![macOS 14.5 o posterior](https://img.shields.io/badge/macOS-14.5%2B-252936)
 ![Swift 6](https://img.shields.io/badge/Swift-6-e6532c)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · Español · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-[Compilar en tu Mac](#compilar-en-tu-mac) · [Probar un relevo](#probar-un-relevo) · [Explorar la aplicación](#explorar-la-aplicación) · [Privacidad](#privacidad-y-permisos) · [Herramientas de línea de comandos](#herramientas-de-línea-de-comandos)
+[Descargar](#descargar) · [Compilar en tu Mac](#compilar-en-tu-mac) · [Probar un relevo](#probar-un-relevo) · [Explorar la aplicación](#explorar-la-aplicación) · [Privacidad](#privacidad-y-permisos) · [Herramientas de línea de comandos](#herramientas-de-línea-de-comandos)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
@@ -30,6 +31,27 @@ Supón que Claude Code alcanza un límite a mitad de una corrección. La siguien
 4. Cuando eliges Terminal, la nueva sesión se inicia en la misma carpeta. Pide al agente que contraste la nota con el árbol de trabajo actual antes de editar.
 
 Continuar está disponible para las sesiones compatibles cuando tienes instalado un cliente de Claude Code, Codex o Antigravity. Para seguir en la conversación original, usa **Reanudar en Terminal (Resume in Terminal)** cuando esté disponible.
+
+## Descargar
+
+Descarga directamente la imagen de disco universal para macOS (**Apple silicon e Intel**, **macOS 14.5 o posterior**) desde [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest):
+
+1. Descarga **`Herdway-2.3.0.dmg`** y **`SHA256SUMS.txt`** desde la [última versión](https://github.com/Kilbex/Herdway/releases/latest) y verifica opcionalmente la suma de comprobación:
+
+   ```sh
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+
+2. Abre el DMG y arrastra **Herdway** a **Applications**.
+3. Expulsa la imagen de disco y abre **Herdway** desde **Applications**.
+
+**Primer inicio (firma ad-hoc, sin notarización de Apple):** La suma SHA-256 verifica la integridad de los bytes descargados, no la notarización de Apple. Si macOS bloquea la app al abrirla por primera vez, pulsa **Listo (Done)**, abre **Ajustes del Sistema → Privacidad y seguridad (System Settings → Privacy & Security)**, desplázate hasta **Seguridad (Security)** y haz clic en **Abrir de todos modos (Open Anyway)** (en macOS 15 Sequoia y posteriores, `Control-click → Abrir` ya no omite Gatekeeper). Como alternativa, elimina el atributo de cuarentena desde Terminal tras instalarla:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Herdway.app
+```
+
+Dado que la firma ad-hoc cambia en cada compilación, macOS puede volver a solicitar permiso para Escritorio, Documentos y Descargas tras una actualización; para conservar esos permisos entre compilaciones, compila y firma localmente como se indica abajo. Las versiones publicadas en GitHub Releases no incluyen feed de actualización integrado: usa **Watch → Custom → Releases** para recibir avisos de nuevas versiones.
 
 ## Compilar en tu Mac
 

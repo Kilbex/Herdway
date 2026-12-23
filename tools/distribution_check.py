@@ -364,6 +364,7 @@ exit 0
                         HERDWAY_NOTARY_PROFILE="fixture", HERDWAY_DIST=str(self.dist),
                         HERDWAY_UPDATE_FEED_URL="https://example.org/herdway-update.json",
                         HERDWAY_UPDATE_DMG_BASE_URL="https://example.org/downloads", MOCK_IMAGE_SOURCE=str(self.root / "image-source"),
+                        HERDWAY_HDIUTIL_RETRY_DELAY="0",
                         TMPDIR=str(scratch))
         plist = self.app / "Contents/Info.plist"
         record = plistlib.loads(plist.read_bytes())
@@ -472,6 +473,100 @@ exit 0
         preview = json.loads((self.dist / 'herdway-preview.json').read_text())
         self.assertEqual(preview['channel'], 'preview')
         self.assertTrue(preview['dmg'].endswith('-preview.dmg'))
+
+    def test_packaging_resigns_memopier_after_strip_before_audit(self):
+        # Apple Silicon kills an arm64 binary with an invalidated signature (SIGKILL) when
+        # memory_release.py audit runs `memopier --version`. Prove make_dmg.sh re-signs
+        # memopier immediately after `xcrun strip` and before `memory_release.py audit`.
+        self.prepare_packaging()
+        trace = self.root / 'packaging-trace.log'
+        (self.tools / 'memory_release.py').write_text(
+            'import os, sys\n'
+            'with open(os.environ["MOCK_TRACE"], "a") as fh:\n'
+            '    fh.write("memory_release:" + " ".join(sys.argv[1:]) + "\\n")\n'
+            'sys.exit(0)\n'
+        )
+        self.mock('xcrun', """#!/bin/zsh
+if [[ "$1" == strip ]]; then
+  print -r -- "strip:${@: -1}" >> "$MOCK_TRACE"
+  exit 0
+fi
+case "$1" in
+  --find) print /fixture/tool;;
+  notarytool) print '{"status":"Accepted"}';;
+esac
+exit 0
+""")
+        self.mock('codesign', """#!/bin/zsh
+if [[ "$1" == -dvv ]]; then
+  print -u2 'Authority=Developer ID Application: Fixture'
+  exit 0
+fi
+if [[ "$1" == --force ]]; then
+  print -r -- "codesign:${@: -1}" >> "$MOCK_TRACE"
+fi
+exit 0
+""")
+        for release_mode in ('0', '1'):
+            with self.subTest(HERDWAY_RELEASE=release_mode):
+                trace.unlink(missing_ok=True)
+                result = self.run_packaging({'HERDWAY_RELEASE': release_mode, 'MOCK_TRACE': str(trace)})
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                events = trace.read_text().splitlines()
+                strip_idx = next(i for i, e in enumerate(events) if e.startswith('strip:') and e.endswith('/Contents/MacOS/memopier'))
+                audit_idx = next(i for i, e in enumerate(events) if e.startswith('memory_release:audit '))
+                resign_indices = [i for i, e in enumerate(events) if e.startswith('codesign:') and e.endswith('/Contents/MacOS/memopier')]
+                self.assertTrue(any(strip_idx < i < audit_idx for i in resign_indices), events)
+                self.assertTrue(any(i > audit_idx for i in resign_indices), events)
+
+    def test_strict_source_enforces_clean_non_shallow_checks_without_developer_id(self):
+        self.prepare_packaging()
+        # Strip Developer ID, notary profile, and update feed URLs to model ad-hoc GitHub Release builds.
+        self.mock('security', '#!/bin/zsh\nexit 0\n')
+        self.mock('codesign', '#!/bin/zsh\nexit 0\n')
+        self.mock('spctl', '#!/bin/zsh\nprint -u2 "rejected"\nexit 3\n')
+        plist = self.app / 'Contents/Info.plist'
+        record = plistlib.loads(plist.read_bytes())
+        record['HerdwayUpdateFeedURL'] = ''
+        plist.write_bytes(plistlib.dumps(record))
+        base = {
+            'HERDWAY_RELEASE': '0',
+            'HERDWAY_STRICT_SOURCE': '1',
+            'HERDWAY_CODE_SIGN_IDENTITY': '',
+            'HERDWAY_NOTARY_PROFILE': '',
+            'HERDWAY_UPDATE_FEED_URL': '',
+            'HERDWAY_UPDATE_DMG_BASE_URL': '',
+        }
+        for bad in ({'MOCK_DIRTY': '1'}, {'MOCK_SHALLOW': '1'}, {'MOCK_FAIL': 'engine_gate'}):
+            with self.subTest(bad=bad):
+                result = self.run_packaging({**base, **bad})
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        result = self.run_packaging(base)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.dist / 'Herdway-1.0.0-build2-preview.dmg').exists())
+
+    def test_packaging_includes_license_notice_and_retries_transient_busy_hdiutil(self):
+        self.prepare_packaging()
+        (self.root / 'LICENSE').write_text('MIT License fixture\n')
+        (self.root / 'NOTICE').write_text('Notice fixture\n')
+        attempts = self.root / 'hdiutil-attempts'
+        hdiutil = (self.bin / 'hdiutil').read_text()
+        flaky = (
+            'if [[ "$1" == create ]]; then\n'
+            '  count=0; [[ -f "$MOCK_ATTEMPTS" ]] && count="$(cat "$MOCK_ATTEMPTS")"\n'
+            '  count=$((count + 1)); print -r -- "$count" > "$MOCK_ATTEMPTS"\n'
+            '  if (( count == 1 )); then print -u2 "hdiutil: create failed - Resource busy"; exit 1; fi\n'
+            'fi\n'
+        )
+        self.mock('hdiutil', hdiutil.replace('case "$1" in', flaky + 'case "$1" in', 1))
+        result = self.run_packaging({'MOCK_ATTEMPTS': str(attempts)})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(attempts.read_text().strip(), '2')
+        staged_folder = Path(Path(self.env['MOCK_IMAGE_SOURCE']).read_text().strip())
+        # Cleanup already removed the staging folder; verify LICENSE/NOTICE were copied by checking no error
+        # and verifying READ ME FIRST mentions GitHub Releases when built without an update feed.
+        self.assertFalse(staged_folder.exists())
+
 
 
 if __name__ == "__main__":

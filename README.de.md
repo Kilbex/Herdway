@@ -5,13 +5,14 @@
 Herdway ist eine native macOS-App für **Claude Code, Codex, Antigravity, Cursor, OpenCode und Copilot CLI**. Sie liest die Aufzeichnungen, die Ihre Tools ohnehin lokal auf Ihrem Mac speichern. So können Sie projektübergreifend suchen, offene Änderungen prüfen und Konfigurationsprobleme diagnostizieren, ohne ein Herdway-Konto anzulegen.
 
 [![CI](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml/badge.svg)](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml)
+[![Aktuelle Version](https://img.shields.io/github/v/release/Kilbex/Herdway?label=Download&color=167963)](https://github.com/Kilbex/Herdway/releases/latest)
 [![MIT-Lizenz](https://img.shields.io/badge/license-MIT-167963)](LICENSE)
 ![macOS 14.5 oder neuer](https://img.shields.io/badge/macOS-14.5%2B-252936)
 ![Swift 6](https://img.shields.io/badge/Swift-6-e6532c)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · Deutsch
 
-[Auf dem Mac erstellen](#auf-dem-mac-erstellen) · [Eine Übergabe ausprobieren](#eine-übergabe-ausprobieren) · [Die App erkunden](#die-app-erkunden) · [Datenschutz](#datenschutz-und-berechtigungen) · [Kommandozeilen-Tools](#kommandozeilen-tools)
+[Herunterladen](#herunterladen) · [Auf dem Mac erstellen](#auf-dem-mac-erstellen) · [Eine Übergabe ausprobieren](#eine-übergabe-ausprobieren) · [Die App erkunden](#die-app-erkunden) · [Datenschutz](#datenschutz-und-berechtigungen) · [Kommandozeilen-Tools](#kommandozeilen-tools)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
@@ -30,6 +31,27 @@ Angenommen, Claude Code stößt mitten in einer Fehlerbehebung an ein Limit. Die
 4. Wenn Sie Terminal wählen, startet die neue Sitzung im selben Ordner. Bitten Sie den Agenten, die Notiz vor dem Bearbeiten mit dem Arbeitsbaum abzugleichen.
 
 „Fortfahren“ steht für unterstützte Sitzungen zur Verfügung, sobald ein Claude-Code-, Codex- oder Antigravity-Client installiert ist. Um in der ursprünglichen Konversation zu bleiben, nutzen Sie **Im Terminal fortsetzen (Resume in Terminal)**, sofern verfügbar.
+
+## Herunterladen
+
+Laden Sie das universelle macOS-Disk-Image (**Apple Silicon & Intel**, **macOS 14.5 oder neuer**) direkt von [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest) herunter:
+
+1. Laden Sie **`Herdway-2.3.0.dmg`** und **`SHA256SUMS.txt`** aus dem [aktuellen Release](https://github.com/Kilbex/Herdway/releases/latest) herunter und prüfen Sie optional die Prüfsumme:
+
+   ```sh
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+
+2. Öffnen Sie das DMG und ziehen Sie **Herdway** in den Ordner **Applications**.
+3. Werfen Sie das Disk-Image aus und starten Sie **Herdway** aus **Applications**.
+
+**Erster Start (Ad-hoc-signiert, nicht von Apple notarisiert):** Eine SHA-256-Prüfsumme verifiziert die heruntergeladenen Bytes, ersetzt jedoch keine Apple-Notarisierung. Wenn macOS die App beim ersten Start blockiert, klicken Sie auf **Fertig (Done)**, öffnen Sie **Systemeinstellungen → Datenschutz & Sicherheit (System Settings → Privacy & Security)**, scrollen Sie zu **Sicherheit (Security)** und klicken Sie auf **Dennoch öffnen (Open Anyway)** (ab macOS 15 Sequoia umgeht `Control-Klick → Öffnen` Gatekeeper nicht mehr). Alternativ können Sie das Quarantäne-Attribut nach der Installation im Terminal entfernen:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Herdway.app
+```
+
+Da sich Ad-hoc-Signaturen bei jedem Build ändern, fragt macOS nach einem Update möglicherweise erneut nach dem Zugriff auf Schreibtisch, Dokumente und Downloads; um Ordnerberechtigungen über Updates hinweg beizubehalten, erstellen und signieren Sie die App unten lokal. GitHub-Release-Builds enthalten keinen integrierten Update-Feed – nutzen Sie **Watch → Custom → Releases** für neue Versionen.
 
 ## Auf dem Mac erstellen
 

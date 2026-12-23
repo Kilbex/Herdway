@@ -5,13 +5,14 @@
 Herdway is a native macOS app for **Claude Code, Codex, Antigravity, Cursor, OpenCode and Copilot CLI**. It reads the records your tools already keep on your Mac. You can search across projects, review unfinished changes and diagnose setup problems without creating a Herdway account.
 
 [![CI](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml/badge.svg)](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/Kilbex/Herdway?label=Download&color=167963)](https://github.com/Kilbex/Herdway/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-167963)](LICENSE)
 ![macOS 14.5 or later](https://img.shields.io/badge/macOS-14.5%2B-252936)
 ![Swift 6](https://img.shields.io/badge/Swift-6-e6532c)
 
 English · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-[Build on your Mac](#build-on-your-mac) · [Try a handoff](#try-a-handoff) · [Explore the app](#explore-the-app) · [Privacy](#privacy-and-permissions) · [Command-line tools](#command-line-tools)
+[Download](#download) · [Build on your Mac](#build-on-your-mac) · [Try a handoff](#try-a-handoff) · [Explore the app](#explore-the-app) · [Privacy](#privacy-and-permissions) · [Command-line tools](#command-line-tools)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
@@ -30,6 +31,27 @@ Suppose Claude Code reaches a limit halfway through a fix. The next person or ag
 4. The new session starts in the same folder when you choose Terminal. Ask the agent to verify the note against the working tree before editing.
 
 Continue is available for supported sessions with an installed Claude Code, Codex or Antigravity client. To stay with the original conversation, use **Resume in Terminal** where available.
+
+## Download
+
+Download the universal macOS disk image (**Apple silicon & Intel**, **macOS 14.5 or later**) directly from [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest):
+
+1. Download **`Herdway-2.3.0.dmg`** and **`SHA256SUMS.txt`** from the [latest release](https://github.com/Kilbex/Herdway/releases/latest), then verify the checksum if you like:
+
+   ```sh
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+
+2. Open the DMG and drag **Herdway** into **Applications**.
+3. Eject the disk image and open **Herdway** from **Applications**.
+
+**First launch (ad-hoc signed, not notarized by Apple):** A SHA-256 checksum verifies the downloaded bytes rather than Apple notarization. When macOS stops the app on first launch, click **Done**, open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** (on macOS 15 Sequoia and later, `Control-click → Open` no longer overrides Gatekeeper). Alternatively, clear the download quarantine flag in Terminal after installing:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Herdway.app
+```
+
+Because an ad-hoc signature changes with each build, macOS may ask for Desktop, Documents and Downloads folder access again after an update; to keep folder grants across rebuilds, build and sign locally below. GitHub Release builds have no built-in update feed—use **Watch → Custom → Releases** for new versions.
 
 ## Build on your Mac
 

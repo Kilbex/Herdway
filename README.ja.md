@@ -5,13 +5,14 @@
 Herdway は、**Claude Code、Codex、Antigravity、Cursor、OpenCode、Copilot CLI** のためのネイティブ macOS アプリです。各ツールが Mac 上にすでに保存しているローカル記録を読み取るため、Herdway のアカウントを作成せずにプロジェクト横断で検索し、未完了の変更を確認し、設定の問題を診断できます。
 
 [![CI](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml/badge.svg)](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml)
+[![最新リリース](https://img.shields.io/github/v/release/Kilbex/Herdway?label=Download&color=167963)](https://github.com/Kilbex/Herdway/releases/latest)
 [![MIT ライセンス](https://img.shields.io/badge/license-MIT-167963)](LICENSE)
 ![macOS 14.5 以降](https://img.shields.io/badge/macOS-14.5%2B-252936)
 ![Swift 6](https://img.shields.io/badge/Swift-6-e6532c)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · 日本語 · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-[Mac でビルドする](#mac-でビルドする) · [引き継ぎを試す](#引き継ぎを試す) · [アプリを探索する](#アプリを探索する) · [プライバシーと権限](#プライバシーと権限) · [コマンドラインツール](#コマンドラインツール)
+[ダウンロード](#ダウンロード) · [Mac でビルドする](#mac-でビルドする) · [引き継ぎを試す](#引き継ぎを試す) · [アプリを探索する](#アプリを探索する) · [プライバシーと権限](#プライバシーと権限) · [コマンドラインツール](#コマンドラインツール)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
@@ -30,6 +31,27 @@ Claude Code が修正の途中で使用上限に達したとします。次に�
 4. ターミナルを選ぶと、同じフォルダで新しいセッションが始まります。編集を始める前に、作業ノートの内容を現在の作業ツリーと照合するようエージェントに依頼してください。
 
 続行機能は、Claude Code、Codex、または Antigravity クライアントがインストールされている対応セッションで利用できます。元の会話自体を続けたい場合は、対応セッションで **Resume in Terminal（ターミナルで再開）** を使用してください。
+
+## ダウンロード
+
+ユニバーサル macOS ディスクイメージ（**Apple シリコン・Intel 両対応**、**macOS 14.5 以降**）を [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest) から直接ダウンロードできます。
+
+1. [最新リリース](https://github.com/Kilbex/Herdway/releases/latest)から **`Herdway-2.3.0.dmg`** と **`SHA256SUMS.txt`** をダウンロードし、必要に応じてチェックサムを検証します。
+
+   ```sh
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+
+2. DMG を開き、**Herdway** を **Applications** フォルダへドラッグします。
+3. ディスクイメージを取り出し、**Applications** から **Herdway** を開きます。
+
+**初回起動時（アドホック署名・Apple 未公証）：** SHA-256 チェックサムはダウンロードしたバイト列の整合性を確認するものであり、Apple による公証ではありません。初回起動時に macOS にブロックされた場合は**完了（Done）**をクリックし、**システム設定 → プライバシーとセキュリティ（System Settings → Privacy & Security）**の**セキュリティ（Security）**欄で**このまま開く（Open Anyway）**をクリックしてください（macOS 15 Sequoia 以降では `Control-click → 開く` による回避は廃止されています）。または、インストール後にターミナルで隔離属性を解除できます。
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Herdway.app
+```
+
+アドホック署名はビルドごとに変化するため、アップデート後にデスクトップ・書類・ダウンロードフォルダへのアクセス許可を再度求められる場合があります。リビルド間で権限を保持したい場合は、下記の手順でローカルビルド・署名を行ってください。GitHub Release ビルドには内蔵アップデートフィードが含まれないため、新バージョンの通知には **Watch → Custom → Releases** をご利用ください。
 
 ## Mac でビルドする
 

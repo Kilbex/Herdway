@@ -5,13 +5,14 @@
 Herdway 是一款專為 **Claude Code、Codex、Antigravity、Cursor、OpenCode 與 Copilot CLI** 打造的原生 macOS 應用程式。它會直接讀取這些工具原本就儲存在 Mac 上的本機紀錄，讓你無需建立 Herdway 帳號，就能跨專案搜尋對話、檢視尚未完成的變更並診斷設定問題。
 
 [![CI](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml/badge.svg)](https://github.com/Kilbex/Herdway/actions/workflows/ci.yml)
+[![最新版本下載](https://img.shields.io/github/v/release/Kilbex/Herdway?label=Download&color=167963)](https://github.com/Kilbex/Herdway/releases/latest)
 [![MIT 授權條款](https://img.shields.io/badge/license-MIT-167963)](LICENSE)
 ![macOS 14.5 或更新版本](https://img.shields.io/badge/macOS-14.5%2B-252936)
 ![Swift 6](https://img.shields.io/badge/Swift-6-e6532c)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · 繁體中文 · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-[在 Mac 上建置](#在-mac-上建置) · [體驗工作階段交接](#體驗工作階段交接) · [探索應用程式](#探索應用程式) · [隱私權與權限](#隱私權與權限) · [命令列工具](#命令列工具)
+[下載](#下載) · [在 Mac 上建置](#在-mac-上建置) · [體驗工作階段交接](#體驗工作階段交接) · [探索應用程式](#探索應用程式) · [隱私權與權限](#隱私權與權限) · [命令列工具](#命令列工具)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
@@ -30,6 +31,27 @@ Herdway 是一款專為 **Claude Code、Codex、Antigravity、Cursor、OpenCode 
 4. 選擇在終端機開啟時，新的工作階段會在相同資料夾中啟動。請要求代理程式在開始編輯前，先對照目前工作樹核對該份紀錄。
 
 只要本機已安裝 Claude Code、Codex 或 Antigravity 用戶端，即可對支援的工作階段使用「繼續」功能。若想回到原本的對話脈絡，請在支援的工作階段中使用**在終端機恢復（Resume in Terminal）**。
+
+## 下載
+
+直接從 [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest) 下載通用版 macOS 磁碟映像檔（支援 **Apple 晶片與 Intel**，需要 **macOS 14.5 或更新版本**）：
+
+1. 從[最新發行版本](https://github.com/Kilbex/Herdway/releases/latest)下載 **`Herdway-2.3.0.dmg`** 與 **`SHA256SUMS.txt`**，並可選擇驗證雜湊值：
+
+   ```sh
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+
+2. 開啟 DMG 映像檔，將 **Herdway** 拖曳至 **Applications（應用程式）**。
+3. 退出磁碟映像檔，並從 **Applications** 開啟 **Herdway**。
+
+**首次啟動（ad-hoc 簽章，未經 Apple 公證）：** SHA-256 校驗碼僅用於驗證下載位元組是否完整，而非代表 Apple 公證。首次啟動若遭 macOS 阻擋，請點選**完成（Done）**，開啟**系統設定 → 隱私權與安全性（System Settings → Privacy & Security）**，捲動至**安全性（Security）**並按一下**強制打開（Open Anyway）**（macOS 15 Sequoia 及更新版本已移除 `Control-click → 打開` 覆寫方式）。亦可在安裝後於終端機移除下載隔離屬性：
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Herdway.app
+```
+
+由於 ad-hoc 簽章會隨每次建置而異，更新後 macOS 可能會再次要求桌面、文件與下載資料夾的存取權限；若想在更新之間保留權限，請參考下方步驟於本機自行建置並簽章。GitHub Release 版本不含內建更新來源，請於儲存庫使用 **Watch → Custom → Releases** 追蹤新版本。
 
 ## 在 Mac 上建置
 
