@@ -92,7 +92,7 @@ struct WorkNoteTests {
         #expect(await count.count() == 0, "Git waits until the note is actually due")
         // Runtime keeps publishing the old global snapshot while the quiet timer runs.
         await runner.observe(run, client: client)
-        for _ in 0..<100 { if await client.count() > 0 { break }; try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<100 { if await client.count() > 0, !(await runner.isBusy) { break }; try await Task.sleep(for: .milliseconds(50)) }
         let writes = await client.count(), reads = await count.count()
         #expect(writes == 1 && reads == 1)
         let preview = try await engine.workNotePreview(path: repo.path, actor: "claude-code")
@@ -564,12 +564,13 @@ struct WorkNoteTests {
             run.live = [live]
             await runner.observe(run, client: client)
             var state: String?
-            for _ in 0..<25 {
+            for _ in 0..<100 {
                 state = try await engine.folderWorkNotes(path: repo.path)["notes"]?.array?.first?["state"]?.string
-                if state == expected { break }
+                if state == expected, !(await runner.isBusy) { break }
                 try await Task.sleep(for: .milliseconds(50))
             }
             #expect(state == expected)
+            #expect(!(await runner.isBusy))
         }
         await runner.run(run, client: client, trigger: .rescan, labels: MemoryLabels())
         #expect(await client.count() == 3)
@@ -643,7 +644,7 @@ struct WorkNoteTests {
         await runner.run(input([row]), client: client, trigger: .launch, labels: MemoryLabels())
         row.fileEdits = [repo.appending(path: "late.swift").path: FileEditTally(edits: 1, place: .insideProject)]
         await runner.run(input([row]), client: client, trigger: .rescan, labels: MemoryLabels())
-        for _ in 0..<40 { if await client.count() >= 2 { break }; try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<100 { if await client.count() >= 2, !(await runner.isBusy) { break }; try await Task.sleep(for: .milliseconds(50)) }
         #expect(await client.count() == 2)
         #expect(try await engine.workNotePreview(path: repo.path, actor: "claude-code").text.contains("late.swift"))
     }
@@ -991,11 +992,13 @@ struct WorkNoteTests {
         var updated = original
         updated.commandExecutions = .init(run: 7, failed: 2)
         await runner.run(input([updated]), client: client, trigger: .rescan, now: now, labels: MemoryLabels())
-        for _ in 0..<40 {
-            if try await engine.workNotePreview(path: repo.path, actor: "claude-code").text.contains("Commands: 7 run, 2 failed.") { break }
+        for _ in 0..<100 {
+            if try await engine.workNotePreview(path: repo.path, actor: "claude-code").text.contains("Commands: 7 run, 2 failed."),
+               !(await runner.isBusy) { break }
             try await Task.sleep(for: .milliseconds(50))
         }
         #expect(try await engine.workNotePreview(path: repo.path, actor: "claude-code").text.contains("Commands: 7 run, 2 failed."))
+        #expect(!(await runner.isBusy))
         #expect(await client.count() == 2)
     }
 

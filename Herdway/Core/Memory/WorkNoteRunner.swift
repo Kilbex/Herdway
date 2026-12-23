@@ -170,6 +170,7 @@ actor WorkNoteRunner {
     }
     func result(project: String) -> Result? { results[project] }
     func noteID(session: String) -> String? { sessionNotes[session] }
+    var isBusy: Bool { running || pending != nil || !timers.isEmpty }
     func gitSettingChanged(enabled: Bool) { latest?.checkGitForEdits = enabled }
     func setLeaseActive(_ active: Bool) { leaseActive = active }
 
