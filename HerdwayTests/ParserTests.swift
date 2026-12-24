@@ -112,6 +112,35 @@ struct FrontMatterTests {
         #expect(servers?[1].stringValue == "github")
         #expect(fm["hooks"]?.mapValue?["PreToolUse"]?.listValue?.first?.mapValue?["matcher"]?.stringValue == "Bash")
     }
+
+    @Test func listItemsWithTrailingWhitespaceOrCommentsIntroduceNestedBlocks() {
+        let text = [
+            "---",
+            "items:",
+            "  -   ",
+            "    name: alpha",
+            "    role: dev",
+            "  - # comment before map",
+            "    name: beta",
+            "  - # comment before list",
+            "    - one",
+            "    - two",
+            "  - # standalone null item",
+            "  - \"#not-a-comment\"",
+            "---",
+            "Body",
+        ].joined(separator: "\n")
+        let fm = FrontMatter.parse(text)
+        #expect(fm.parseError == nil, "\(fm.parseError ?? "")")
+        let items = fm["items"]?.listValue ?? []
+        #expect(items.count == 5)
+        #expect(items[0].mapValue?["name"]?.stringValue == "alpha")
+        #expect(items[0].mapValue?["role"]?.stringValue == "dev")
+        #expect(items[1].mapValue?["name"]?.stringValue == "beta")
+        #expect(items[2].stringList == ["one", "two"])
+        #expect(items[3] == .null)
+        #expect(items[4].stringValue == "#not-a-comment")
+    }
 }
 
 @Suite(.sandboxedWrites)
