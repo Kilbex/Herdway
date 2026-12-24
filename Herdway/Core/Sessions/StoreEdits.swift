@@ -488,13 +488,13 @@ enum AntigravityEdits {
         } else if modern {
             // Q147: the current definition fails on an existing file unless Overwrite OR Append is true.
             // No verified result was recorded for this call; never infer a diff from the arguments.
-            t.linesKnown = false
             if tool == "write_file", args.bool("Overwrite") == false,
                (args["Append"] == nil || args.bool("Append") == false), let content {
                 t.creates = 1
                 t.createdLines = EditLines.count(content)
             } else {
                 t.edits = replacements
+                t.linesKnown = false
             }
         } else if tool == "write_to_file", (args["Overwrite"] as? Bool) == false, let content {
             t.creates = 1

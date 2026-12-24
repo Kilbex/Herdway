@@ -156,6 +156,7 @@ final class AppModel: ObservableObject {
     private(set) var menuPopoverVisible = false
     private(set) var overviewVisible = false
     var hasVisibleUISurface: Bool { mainWindowVisible || menuPopoverVisible }
+    var isAntigravityQuotaSurfaceVisible: Bool { menuPopoverVisible || (mainWindowVisible && overviewVisible) }
     var runtime: RuntimeSnapshot {
         get { latestRuntime }
         set {
@@ -168,6 +169,7 @@ final class AppModel: ObservableObject {
         let wasVisible = hasVisibleUISurface
         mainWindowVisible = visible
         handleSurfaceVisibilityChange(wasVisible: wasVisible)
+        cancelSurfaceDeferredAntigravityQuotaCheckIfHidden()
         if !wasVisible, visible, overviewVisible {
             scheduleEventAntigravityQuotaCheck(trigger: .surfaceOpened)
         }
@@ -175,6 +177,7 @@ final class AppModel: ObservableObject {
 
     func setOverviewVisible(_ visible: Bool) {
         overviewVisible = visible
+        cancelSurfaceDeferredAntigravityQuotaCheckIfHidden()
         if visible, mainWindowVisible {
             scheduleEventAntigravityQuotaCheck(trigger: .surfaceOpened)
         }
@@ -184,6 +187,7 @@ final class AppModel: ObservableObject {
         let wasVisible = hasVisibleUISurface
         menuPopoverVisible = visible
         handleSurfaceVisibilityChange(wasVisible: wasVisible)
+        cancelSurfaceDeferredAntigravityQuotaCheckIfHidden()
         if visible { scheduleEventAntigravityQuotaCheck(trigger: .surfaceOpened) }
     }
 
@@ -193,8 +197,15 @@ final class AppModel: ObservableObject {
         now: Date = Date(),
         read: (@Sendable (String) async throws -> [QuotaWindow])? = nil
     ) {
-        guard menuPopoverVisible || (mainWindowVisible && overviewVisible) else { return }
+        guard isAntigravityQuotaSurfaceVisible else { return }
         scheduleEventAntigravityQuotaCheck(trigger: .surfaceOpened, now: now, read: read)
+    }
+
+    private func cancelSurfaceDeferredAntigravityQuotaCheckIfHidden() {
+        guard !isAntigravityQuotaSurfaceVisible, deferredAntigravityQuotaTrigger == .surfaceOpened else { return }
+        deferredAntigravityQuotaTask?.cancel()
+        deferredAntigravityQuotaTask = nil
+        deferredAntigravityQuotaTrigger = nil
     }
 
     private func handleSurfaceVisibilityChange(wasVisible: Bool) {
@@ -643,6 +654,7 @@ final class AppModel: ObservableObject {
     private(set) var antigravityQuotaPolicy = AntigravityQuotaPolicy()
     private var eventAntigravityQuotaTask: Task<Void, Never>?
     private var deferredAntigravityQuotaTask: Task<Void, Never>?
+    private var deferredAntigravityQuotaTrigger: AntigravityQuotaTrigger?
     var hasDeferredAntigravityQuotaCheck: Bool { deferredAntigravityQuotaTask != nil }
     /// A scan ended since the automatic bench last looked for servers that are due — kept apart from `pendingRefresh`,
     /// which a deliberate request replaces: a `claude mcp add` whose file-change pass was coalesced into a ⌘R never got
@@ -1642,7 +1654,13 @@ final class AppModel: ObservableObject {
         now: Date,
         read: (@Sendable (String) async throws -> [QuotaWindow])?
     ) {
-        guard deferredAntigravityQuotaTask == nil else { return }
+        if trigger == .surfaceOpened, !isAntigravityQuotaSurfaceVisible { return }
+        if deferredAntigravityQuotaTask != nil {
+            guard deferredAntigravityQuotaTrigger == .surfaceOpened, trigger != .surfaceOpened else { return }
+            deferredAntigravityQuotaTask?.cancel()
+            deferredAntigravityQuotaTask = nil
+            deferredAntigravityQuotaTrigger = nil
+        }
         let hasExecutable = AntigravityQuota.executable(for: inventory.agentStatus(.antigravity)) != nil
         guard let delay = antigravityQuotaPolicy.deferredCooldownDelay(
             trigger: trigger,
@@ -1653,10 +1671,13 @@ final class AppModel: ObservableObject {
             isChecking: antigravityCheck == .checking,
             now: now
         ) else { return }
+        deferredAntigravityQuotaTrigger = trigger
         deferredAntigravityQuotaTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             guard let self, !Task.isCancelled else { return }
             self.deferredAntigravityQuotaTask = nil
+            self.deferredAntigravityQuotaTrigger = nil
+            if trigger == .surfaceOpened, !self.isAntigravityQuotaSurfaceVisible { return }
             self.scheduleEventAntigravityQuotaCheck(trigger: trigger, read: read)
         }
     }
@@ -1690,6 +1711,7 @@ final class AppModel: ObservableObject {
               let path = AntigravityQuota.executable(for: inventory.agentStatus(.antigravity)) else { return }
         deferredAntigravityQuotaTask?.cancel()
         deferredAntigravityQuotaTask = nil
+        deferredAntigravityQuotaTrigger = nil
         quotaState.antigravityCheck = .checking
         do {
             let windows = try await read(path)

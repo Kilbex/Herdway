@@ -296,11 +296,17 @@ enum AntigravityDiagnostics {
         var out = RecordWords()
         let indices = positions.filter { $0 > 0 }.sorted().map { String($0 - 1) }.joined(separator: ",")
         guard !indices.isEmpty else { return out }
-        var rows = SQLite.read(path: session.transcriptPath,
-                               sql: "SELECT idx, metadata, error_details FROM steps WHERE idx IN (\(indices))")
-        if case .failure(let reason) = rows, reason.isSchemaAnswer {
-            rows = SQLite.read(path: session.transcriptPath,
-                               sql: "SELECT idx, metadata FROM steps WHERE idx IN (\(indices))")
+        let queries = [
+            "SELECT idx, metadata, substr(error_details, 1, 65536) AS error_details, CASE WHEN length(step_payload) <= 524288 THEN step_payload END AS step_payload FROM steps WHERE idx IN (\(indices))",
+            "SELECT idx, metadata, CASE WHEN length(step_payload) <= 524288 THEN step_payload END AS step_payload FROM steps WHERE idx IN (\(indices))",
+            "SELECT idx, metadata, substr(error_details, 1, 65536) AS error_details FROM steps WHERE idx IN (\(indices))",
+            "SELECT idx, metadata FROM steps WHERE idx IN (\(indices))",
+        ]
+        var rows: Result<[[String: Any]], SQLite.ReadFailure> = .success([])
+        for sql in queries {
+            rows = SQLite.read(path: session.transcriptPath, sql: sql)
+            if case .failure(let reason) = rows, reason.isSchemaAnswer { continue }
+            break
         }
         guard case .success(let fetched) = rows else {
             out.unreadable = true
@@ -310,14 +316,16 @@ enum AntigravityDiagnostics {
             guard let idx = row["idx"] as? Int else { continue }
             let line = idx + 1
             let meta = (row["metadata"] as? Data).flatMap(ProtoMessage.init)
-            out.times[line] = meta?.timestamp(1)
-            let call = meta?.message(4)
+            let body = (row["step_payload"] as? Data).flatMap(ProtoMessage.init)
+            out.times[line] = meta?.timestamp(8) ?? meta?.timestamp(1)
+            let call = meta?.message(AntigravityProto.stepToolCall)
             if call?.string(2) == "run_command" {
                 let args = arguments(call)
-                out.commands[line] = args.string("CommandLine").map { [$0] }
+                let command = args.string("CommandLine") ?? body?.message(28)?.string(23)
+                out.commands[line] = command.map { [$0] }
                 out.cwds[line] = args.string("Cwd")
             }
-            if let error = (row["error_details"] as? Data).flatMap(ProtoMessage.init) {
+            if let error = (row["error_details"] as? Data).flatMap(ProtoMessage.init) ?? body?.message(24)?.message(3) {
                 out.sentences[line] = error.string(1)?.nonEmpty ?? error.string(2)?.nonEmpty
             }
             out.read.insert(line)

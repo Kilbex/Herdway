@@ -313,4 +313,45 @@ struct AntigravityQuotaTests {
         let cCooldown = await counter.count
         #expect(cCooldown == 1)
     }
+
+    @MainActor @Test func hidingQuotaSurfacesCancelsSurfaceDeferredCheckButPreservesTurnEndDeferral() async throws {
+        let prefs = Preferences(defaults: TestDefaults.make("antigravity-surface-defer"))
+        prefs.notifyQuota = false
+        prefs.firstLaunchDone = true
+        prefs.autoRefreshAntigravityQuota = true
+        let model = AppModel(preferences: prefs)
+        model.inventory.agents = [
+            AgentStatus(kind: .antigravity, homeExists: true, cliPath: "/fixture/agy", version: "1.5.21",
+                        homePath: "/fixture", dataSizeBytes: 0, lastActivity: nil)
+        ]
+        let t0 = Self.now
+        let windows0 = try AntigravityQuota.windows(in: Data(Self.report.utf8), checkedAt: t0)
+
+        model.setMainWindowVisible(true)
+        model.setOverviewVisible(true)
+        let ran = await model.runEventAntigravityQuotaCheck(trigger: .surfaceOpened, now: t0) { _ in windows0 }
+        #expect(ran)
+
+        // A surface trigger inside cooldown schedules a deferred check while the surface is visible.
+        let deferred = model.scheduleEventAntigravityQuotaCheck(trigger: .surfaceOpened, now: t0.addingTimeInterval(60)) { _ in windows0 }
+        await deferred?.value
+        #expect(model.hasDeferredAntigravityQuotaCheck)
+
+        // Hiding all quota surfaces cancels the surface-only deferral so headless apps never spawn agy.
+        model.setMainWindowVisible(false)
+        #expect(!model.hasDeferredAntigravityQuotaCheck)
+
+        // A non-surface trigger upgrades a parked surface deferral and survives hiding the popover.
+        model.setMenuPopoverVisible(true)
+        let popoverDeferred = model.scheduleEventAntigravityQuotaCheck(trigger: .surfaceOpened, now: t0.addingTimeInterval(90)) { _ in windows0 }
+        await popoverDeferred?.value
+        #expect(model.hasDeferredAntigravityQuotaCheck)
+
+        let turnEndDeferred = model.scheduleEventAntigravityQuotaCheck(trigger: .antigravityTurnEnded, now: t0.addingTimeInterval(120)) { _ in windows0 }
+        await turnEndDeferred?.value
+        #expect(model.hasDeferredAntigravityQuotaCheck)
+
+        model.setMenuPopoverVisible(false)
+        #expect(model.hasDeferredAntigravityQuotaCheck)
+    }
 }

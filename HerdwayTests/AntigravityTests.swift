@@ -728,12 +728,16 @@ struct AntigravityCurrentFileToolsTests {
                 continue
             }
             #expect(files.count == shapes.count)
-            for (tool, args, edits) in shapes {
+            for (_, args, edits) in shapes {
                 let path = (args["Path"] ?? args["TargetFile"]) as! String
                 let tally = try #require(files[path])
                 if status == 3 {
                     #expect(tally.wasChanged && tally.edits == edits && tally.creates == (edits == 0 ? 1 : 0))
-                    if tool != "write_to_file" { #expect(!tally.linesKnown && tally.linesAdded == 0 && tally.linesRemoved == 0) }
+                    if edits == 0 {
+                        #expect(tally.linesKnown && tally.createdLines == 1 && tally.linesAdded == 0 && tally.linesRemoved == 0)
+                    } else {
+                        #expect(!tally.linesKnown && tally.linesAdded == 0 && tally.linesRemoved == 0)
+                    }
                 } else {
                     #expect(tally.failed == 1 && !tally.wasChanged)
                 }
@@ -799,9 +803,17 @@ struct AntigravityCurrentFileToolsTests {
             let json = String(decoding: try JSONSerialization.data(withJSONObject: args), as: UTF8.self)
             return try #require(AntigravityEdits.change(tool: "write_file", arguments: json, status: 3, outcome: nil)?.tally)
         }
-        #expect(try tally(["Overwrite": false]).creates == 1)
-        #expect(try tally(["Overwrite": false]).createdLines == 2)
-        #expect(try tally(["Overwrite": false, "Append": false]).creates == 1)
+        let created = try tally(["Overwrite": false])
+        #expect(created.creates == 1 && created.createdLines == 2 && created.linesKnown)
+        #expect(HandoffCopy.lines(created) == "+2")
+        let createdNoAppend = try tally(["Overwrite": false, "Append": false])
+        #expect(createdNoAppend.creates == 1 && createdNoAppend.createdLines == 2 && createdNoAppend.linesKnown)
+        let createdEmpty = try tally(["Overwrite": false, "Content": ""])
+        #expect(createdEmpty.creates == 1 && createdEmpty.createdLines == 0 && createdEmpty.linesKnown)
+        let missingContent = try #require(AntigravityEdits.change(tool: "write_file",
+                                                                  arguments: "{\"Path\":\"/work/ag/a.txt\",\"Overwrite\":false}",
+                                                                  status: 3, outcome: nil)?.tally)
+        #expect(missingContent.creates == 0 && missingContent.edits == 1 && !missingContent.linesKnown)
         let edits: [[String: Any]] = [[:], ["Overwrite": true], ["Overwrite": false, "Append": true],
             ["Overwrite": 0], ["Overwrite": 1], ["Overwrite": false, "Append": 0],
             ["Overwrite": false, "Append": 1], ["Overwrite": false, "Append": NSNull()]]
@@ -892,6 +904,54 @@ struct AntigravityCurrentFileToolsTests {
         #expect(!words.unreadable)
         #expect(words.commands[1] == ["echo hi"])
         #expect(words.cwds[1] == "/work/ag")
+    }
+
+    @Test func recordWordsRecoversStepPayloadErrorsLegacyCommandsAndCompletedTimestamps() throws {
+        let root = TestSandbox.tempDirectory("ag-record-words-payload")
+        let created = Date(timeIntervalSince1970: 1_800_000_000)
+        let errorAt = created.addingTimeInterval(15)
+        let cmdCreated = created.addingTimeInterval(20)
+        let cmdCompleted = created.addingTimeInterval(25)
+        let db = try AntigravityFixture.conversation("payload-words", in: root, requests: [.init(input: 10, output: 2)], created: created)
+
+        // step idx=2 (position 3): step_type=17 error stored only in step_payload field 24.3, with completed timestamp (8).
+        var errMeta = ProtoWriter()
+        errMeta.timestamp(1, created.addingTimeInterval(10))
+        errMeta.timestamp(8, errorAt)
+        var errPayload = ProtoWriter()
+        errPayload.message(24) { $0.message(3) { $0.string(1, "Individual quota reached. Resets in 4h34m12s.") } }
+
+        // step idx=3 (position 4): legacy step_type=21 run_command whose CommandLine is only in step_payload field 28.23.
+        let cmdMeta = AntigravityFixture.stepMetadata(created: cmdCreated, completed: cmdCompleted, tool: "run_command", arguments: [:])
+        var cmdPayload = ProtoWriter()
+        cmdPayload.message(28) { $0.string(23, "git status --short") }
+
+        try AntigravityFixture.exec(db, """
+            INSERT INTO steps (idx, step_type, status, metadata, error_details, step_payload)
+              VALUES (2, 17, 3, X'\(errMeta.hex)', NULL, X'\(errPayload.hex)');
+            INSERT INTO steps (idx, step_type, status, metadata, error_details, step_payload)
+              VALUES (3, 21, 3, X'\(cmdMeta.hex)', NULL, X'\(cmdPayload.hex)');
+            """)
+        let record = try #require(AntigravityConversations.parseDatabase(.init(file: db, product: "antigravity-cli", summary: nil), projects: [:]).record)
+        let words = AntigravityDiagnostics.recordWords(record, positions: [3, 4])
+        #expect(!words.unreadable)
+        #expect(words.sentences[3] == "Individual quota reached. Resets in 4h34m12s.")
+        #expect(words.times[3] == errorAt)
+        #expect(words.commands[4] == ["git status --short"])
+        #expect(words.times[4] == cmdCompleted)
+
+        // Legacy schema without `error_details` column but with `step_payload` still recovers field 24.3 errors.
+        let legacyDB = root.appending(path: "conversations/legacy-payload.db")
+        try AntigravityFixture.exec(legacyDB, """
+            CREATE TABLE steps (idx integer PRIMARY KEY, step_type integer, metadata blob, step_payload blob);
+            INSERT INTO steps (idx, step_type, metadata, step_payload) VALUES (0, 17, X'\(errMeta.hex)', X'\(errPayload.hex)');
+            """)
+        var legacySession = MemoryActivityTests().session("legacy-payload", agent: .antigravity)
+        legacySession.transcriptPath = legacyDB.path
+        let legacyWords = AntigravityDiagnostics.recordWords(legacySession, positions: [1])
+        #expect(!legacyWords.unreadable)
+        #expect(legacyWords.sentences[1] == "Individual quota reached. Resets in 4h34m12s.")
+        #expect(legacyWords.times[1] == errorAt)
     }
 
     @Test func lastWordsHandlesPbByteLimitEmptyLogAndPartialDbFailure() throws {

@@ -129,4 +129,61 @@ struct CompatibilityTests {
         model.openProjectMemory()
         #expect(model.sectionRequest == .projects && model.projectPage == .memory)
     }
+
+    @Test func verifiedVersionsChecksAllAntigravitySurfacesAndIDESurfaceNames() throws {
+        #expect(VerifiedVersions.entry(for: .antigravity, cliPath: "Antigravity")?.version == "2.36.0")
+        #expect(VerifiedVersions.entry(for: .antigravity, cliPath: "Antigravity IDE")?.version == "2.36.0")
+        #expect(VerifiedVersions.entry(for: .antigravity, cliPath: "/Applications/Antigravity IDE.app")?.version == "2.36.0")
+
+        // When both `agy` (verified) and `Antigravity` (newer) are installed, the app update must not be missed.
+        let newerAppAlongsideAgy = AgentStatus(
+            kind: .antigravity, homeExists: true, cliPath: "/Users/ana/.local/bin/agy", version: "1.5.21",
+            homePath: "/.gemini/config", dataSizeBytes: 0, lastActivity: nil,
+            surfaceVersions: ["agy": "1.5.21", "Antigravity": "2.40.0"]
+        )
+        let appFindings = VerifiedVersions.findings(agents: [newerAppAlongsideAgy], sessions: [])
+        let appFinding = try #require(appFindings.first)
+        #expect(appFinding.id == "version.unverified.antigravity")
+        #expect(appFinding.title.contains("2.36.0"))
+        #expect(appFinding.detail.contains("Antigravity is 2.40.0"))
+        #expect(!appFinding.detail.contains("1.5.21"))
+
+        // Verified Antigravity IDE app (2.36.0) must not false-positive against `agy` (1.5.21).
+        let verifiedIDEFallback = AgentStatus(
+            kind: .antigravity, homeExists: true, cliPath: "/Applications/Antigravity IDE.app", version: "2.36.0",
+            homePath: "/.gemini/config", dataSizeBytes: 0, lastActivity: nil, surfaceVersions: nil
+        )
+        let verifiedIDESurface = AgentStatus(
+            kind: .antigravity, homeExists: true, cliPath: "/Applications/Antigravity IDE.app", version: "2.36.0",
+            homePath: "/.gemini/config", dataSizeBytes: 0, lastActivity: nil,
+            surfaceVersions: ["Antigravity IDE": "2.36.0"]
+        )
+        #expect(VerifiedVersions.findings(agents: [verifiedIDEFallback], sessions: []).isEmpty)
+        #expect(VerifiedVersions.findings(agents: [verifiedIDESurface], sessions: []).isEmpty)
+
+        // Both surfaces newer produces one combined finding naming both builds and baselines.
+        let bothNewer = AgentStatus(
+            kind: .antigravity, homeExists: true, cliPath: "/Users/ana/.local/bin/agy", version: "1.6.0",
+            homePath: "/.gemini/config", dataSizeBytes: 0, lastActivity: nil,
+            surfaceVersions: ["agy": "1.6.0", "Antigravity": "2.40.0"]
+        )
+        let combined = try #require(VerifiedVersions.findings(agents: [bothNewer], sessions: []).first)
+        #expect(combined.detail.contains("Antigravity is 2.40.0"))
+        #expect(combined.detail.contains("agy is 1.6.0"))
+        #expect(combined.title.contains("2.36.0") && combined.title.contains("1.5.21"))
+
+        // Unparseable "installed" values or unused installs (homeExists == false) raise no findings.
+        let unparseable = AgentStatus(
+            kind: .antigravity, homeExists: true, cliPath: "/Users/ana/.local/bin/agy", version: "1.5.21",
+            homePath: "/.gemini/config", dataSizeBytes: 0, lastActivity: nil,
+            surfaceVersions: ["agy": "1.5.21", "Antigravity": "installed"]
+        )
+        let unused = AgentStatus(
+            kind: .antigravity, homeExists: false, cliPath: "/Users/ana/.local/bin/agy", version: "1.5.21",
+            homePath: "/.gemini/config", dataSizeBytes: 0, lastActivity: nil,
+            surfaceVersions: ["agy": "1.5.21", "Antigravity": "2.40.0"]
+        )
+        #expect(VerifiedVersions.findings(agents: [unparseable], sessions: []).isEmpty)
+        #expect(VerifiedVersions.findings(agents: [unused], sessions: []).isEmpty)
+    }
 }

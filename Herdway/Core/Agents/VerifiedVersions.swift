@@ -53,7 +53,11 @@ enum VerifiedVersions {
     static func entry(for agent: AgentKind, cliPath: String? = nil) -> VerifiedVersion? {
         let entries = all.filter { $0.agent == agent }
         let name = cliPath.map { URL(fileURLWithPath: $0).lastPathComponent }
-        return entries.first { $0.binary != nil && $0.binary == name } ?? entries.first
+        if let name, let match = entries.first(where: { $0.binary != nil && $0.binary == name }) { return match }
+        if agent == .antigravity, let name, ["Antigravity", "Antigravity IDE", "Antigravity IDE.app"].contains(name) {
+            return entries.first { $0.binary == "Antigravity.app" } ?? entries.first
+        }
+        return entries.first
     }
 
     /// Numeric compare of dotted versions; a pre-release suffix (`0.154.0-alpha.6.2`) ranks below its release
@@ -116,31 +120,61 @@ enum VerifiedVersions {
         return best
     }
 
-    /// One finding per locally used agent whose build on PATH, or whose newest recorded session, is newer
-    /// than the verified one. Awareness only: it offers nothing to change.
+    /// One finding per locally used agent whose build on PATH, installed surface, or newest recorded session,
+    /// is newer than the verified one. Awareness only: it offers nothing to change.
     static func findings(agents: [AgentStatus], sessions: [SessionRecord]) -> [DoctorFinding] {
         var out: [DoctorFinding] = []
         let recordedAgents = Set(sessions.map(\.agent))
         for agent in AgentKind.allCases {
             let status = agents.first { $0.kind == agent }
-            guard let entry = entry(for: agent, cliPath: status?.cliPath) else { continue }
+            guard let defaultEntry = entry(for: agent, cliPath: status?.cliPath) else { continue }
             var newer: [String] = []
-            if let installed = status,
-               (installed.homeExists || recordedAgents.contains(entry.agent)),
-               let v = installed.version, isNewer(v, than: entry.version) {
-                newer.append("the build on PATH is \(v)")
+            var matchedEntries: [VerifiedVersion] = []
+            func record(_ matched: VerifiedVersion) {
+                if !matchedEntries.contains(matched) { matchedEntries.append(matched) }
             }
-            if let recorded = newestRecordedVersion(for: entry.agent, in: sessions), isNewer(recorded.version, than: entry.version) {
+            if let installed = status, installed.homeExists || recordedAgents.contains(agent) {
+                if let surfaces = installed.surfaceVersions, !surfaces.isEmpty {
+                    for surface in surfaces.keys.sorted() {
+                        guard let version = surfaces[surface],
+                              let surfaceEntry = entry(for: agent, cliPath: surface) else { continue }
+                        if isNewer(version, than: surfaceEntry.version) {
+                            newer.append("\(surface) is \(version)")
+                            record(surfaceEntry)
+                        }
+                    }
+                } else if let v = installed.version, isNewer(v, than: defaultEntry.version) {
+                    newer.append("the build on PATH is \(v)")
+                    record(defaultEntry)
+                }
+            }
+            if let recorded = newestRecordedVersion(for: agent, in: sessions), isNewer(recorded.version, than: defaultEntry.version) {
                 newer.append("the newest indexed session was written by \(recorded.version) on \(Format.date(recorded.at))")
+                record(defaultEntry)
             }
             guard !newer.isEmpty else { continue }
-            let name = entry.agent.displayName
+            let name = agent.displayName
             let what = newer.joined(separator: "; ")
+            let title: String
+            let verifiedSummary: String
+            if matchedEntries.count == 1, let only = matchedEntries.first {
+                title = "\(name) has moved past the build Herdway was checked on (\(only.version))"
+                verifiedSummary = "\(name) \(only.version) on \(only.verifiedOn)"
+            } else {
+                let baselines = matchedEntries.map { e in e.binary.map { "\($0) \(e.version)" } ?? e.version }.joined(separator: ", ")
+                title = "\(name) has moved past the builds Herdway was checked on (\(baselines))"
+                verifiedSummary = matchedEntries.map { e in "\(e.binary ?? name) \(e.version) on \(e.verifiedOn)" }.joined(separator: " and ")
+            }
+            var evidence: [String] = []
+            for matched in matchedEntries {
+                let line = "Verified: \(matched.covers)"
+                if !evidence.contains(line) { evidence.append(line) }
+            }
             out.append(DoctorFinding(
-                id: "version.unverified.\(entry.agent.rawValue)", severity: .info, category: .config, agent: entry.agent,
-                title: "\(name) has moved past the build Herdway was checked on (\(entry.version))",
-                detail: "\(what.prefix(1).uppercased() + what.dropFirst()). Herdway's readers were verified on \(name) \(entry.version) on \(entry.verifiedOn). The numbers are read the same way; if one of them looks wrong, this is the first thing to suspect.",
-                evidence: ["Verified: \(entry.covers)"], paths: [], fixes: [], reclaimBytes: nil, limitation: .vendorFormat))
+                id: "version.unverified.\(agent.rawValue)", severity: .info, category: .config, agent: agent,
+                title: title,
+                detail: "\(what.prefix(1).uppercased() + what.dropFirst()). Herdway's readers were verified on \(verifiedSummary). The numbers are read the same way; if one of them looks wrong, this is the first thing to suspect.",
+                evidence: evidence, paths: [], fixes: [], reclaimBytes: nil, limitation: .vendorFormat))
         }
         return out
     }
