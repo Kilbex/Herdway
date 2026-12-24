@@ -36,7 +36,7 @@ Continuar está disponible para las sesiones compatibles cuando tienes instalado
 
 Descarga directamente la imagen de disco universal para macOS (**Apple silicon e Intel**, **macOS 14.5 o posterior**) desde [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest):
 
-1. Descarga **`Herdway-2.3.0.dmg`** y **`SHA256SUMS.txt`** desde la [última versión](https://github.com/Kilbex/Herdway/releases/latest) y verifica opcionalmente la suma de comprobación:
+1. Descarga **`Herdway-2.3.1.dmg`** y **`SHA256SUMS.txt`** desde la [última versión](https://github.com/Kilbex/Herdway/releases/latest) y verifica opcionalmente la suma de comprobación:
 
    ```sh
    shasum -a 256 -c SHA256SUMS.txt

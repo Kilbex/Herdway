@@ -36,7 +36,7 @@ La fonction Continuer est disponible pour les sessions prises en charge lorsqu'u
 
 Téléchargez directement l'image disque universelle pour macOS (**Apple silicon et Intel**, **macOS 14.5 ou ultérieur**) depuis [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest) :
 
-1. Téléchargez **`Herdway-2.3.0.dmg`** et **`SHA256SUMS.txt`** depuis la [dernière version](https://github.com/Kilbex/Herdway/releases/latest), puis vérifiez l'empreinte si souhaité :
+1. Téléchargez **`Herdway-2.3.1.dmg`** et **`SHA256SUMS.txt`** depuis la [dernière version](https://github.com/Kilbex/Herdway/releases/latest), puis vérifiez l'empreinte si souhaité :
 
    ```sh
    shasum -a 256 -c SHA256SUMS.txt

@@ -36,7 +36,7 @@ Angenommen, Claude Code stößt mitten in einer Fehlerbehebung an ein Limit. Die
 
 Laden Sie das universelle macOS-Disk-Image (**Apple Silicon & Intel**, **macOS 14.5 oder neuer**) direkt von [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest) herunter:
 
-1. Laden Sie **`Herdway-2.3.0.dmg`** und **`SHA256SUMS.txt`** aus dem [aktuellen Release](https://github.com/Kilbex/Herdway/releases/latest) herunter und prüfen Sie optional die Prüfsumme:
+1. Laden Sie **`Herdway-2.3.1.dmg`** und **`SHA256SUMS.txt`** aus dem [aktuellen Release](https://github.com/Kilbex/Herdway/releases/latest) herunter und prüfen Sie optional die Prüfsumme:
 
    ```sh
    shasum -a 256 -c SHA256SUMS.txt

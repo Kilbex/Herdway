@@ -36,7 +36,7 @@ Claude Code が修正の途中で使用上限に達したとします。次に�
 
 ユニバーサル macOS ディスクイメージ（**Apple シリコン・Intel 両対応**、**macOS 14.5 以降**）を [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest) から直接ダウンロードできます。
 
-1. [最新リリース](https://github.com/Kilbex/Herdway/releases/latest)から **`Herdway-2.3.0.dmg`** と **`SHA256SUMS.txt`** をダウンロードし、必要に応じてチェックサムを検証します。
+1. [最新リリース](https://github.com/Kilbex/Herdway/releases/latest)から **`Herdway-2.3.1.dmg`** と **`SHA256SUMS.txt`** をダウンロードし、必要に応じてチェックサムを検証します。
 
    ```sh
    shasum -a 256 -c SHA256SUMS.txt

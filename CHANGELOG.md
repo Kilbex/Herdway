@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.1 — 2026-12-24
+
+- Session details and Git checks now use the latest scan results. A delayed handoff can no longer replace a newer one or open after you enable Privacy Mode.
+- Project Memory keeps new entries open during searches, refreshes context estimates when you switch Git branches, and detects moved or deleted Claude notes. Doctor now explains repeated Work Note save failures.
+- Invalid project MCP files no longer hide working user-level servers. Herdway and MemoPier now read nested YAML lists with trailing comments consistently.
+- Antigravity reports more accurate file changes, errors, and version information. Closing the quota view cancels pending checks requested by that view.
+- Choose which columns appear in Rules and Commands. More labels in Overview, the command palette, and the menu bar now follow your language, and protected folder checks work across all eight languages.
+- Improved signing checks and disk image packaging for builds in folders with spaces.
+
 ## 2.3.0 — 2026-12-23
 
 - Open-source release under the MIT License under the `com.github.Kilbex` bundle namespace.

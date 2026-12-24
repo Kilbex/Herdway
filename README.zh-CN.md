@@ -36,7 +36,7 @@ Herdway 是一款面向 **Claude Code、Codex、Antigravity、Cursor、OpenCode 
 
 直接从 [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest) 下载通用版 macOS 磁盘镜像（支持 **Apple 芯片与 Intel**，需要 **macOS 14.5 或更高版本**）：
 
-1. 从[最新发布页](https://github.com/Kilbex/Herdway/releases/latest)下载 **`Herdway-2.3.0.dmg`** 与 **`SHA256SUMS.txt`**，可选核对校验和：
+1. 从[最新发布页](https://github.com/Kilbex/Herdway/releases/latest)下载 **`Herdway-2.3.1.dmg`** 与 **`SHA256SUMS.txt`**，可选核对校验和：
 
    ```sh
    shasum -a 256 -c SHA256SUMS.txt

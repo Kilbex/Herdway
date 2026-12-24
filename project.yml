@@ -53,7 +53,7 @@ settings:
     # command line; `tools/make_dmg.sh` and `tools/install.sh` pass the commit count, so two downloads of the same
     # version can be told apart, and HERDWAY_SOURCE_REVISION names the commit (with "-dirty" for a build of an
     # uncommitted tree) so a report can be matched to the source it came from.
-    MARKETING_VERSION: "2.3.0"
+    MARKETING_VERSION: "2.3.1"
     CURRENT_PROJECT_VERSION: "1"
     # The bundle identifier, and the only place it is written: both targets take theirs from it, tools/signing.sh
     # and tools/distribution_check.py read this line, and the app asks its own bundle at run time.

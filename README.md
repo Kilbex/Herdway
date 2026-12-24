@@ -36,7 +36,7 @@ Continue is available for supported sessions with an installed Claude Code, Code
 
 Download the universal macOS disk image (**Apple silicon & Intel**, **macOS 14.5 or later**) directly from [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest):
 
-1. Download **`Herdway-2.3.0.dmg`** and **`SHA256SUMS.txt`** from the [latest release](https://github.com/Kilbex/Herdway/releases/latest), then verify the checksum if you like:
+1. Download **`Herdway-2.3.1.dmg`** and **`SHA256SUMS.txt`** from the [latest release](https://github.com/Kilbex/Herdway/releases/latest), then verify the checksum if you like:
 
    ```sh
    shasum -a 256 -c SHA256SUMS.txt

@@ -36,7 +36,7 @@ Claude Code가 수정 작업 도중 사용 한도에 도달했다고 가정해 �
 
 [GitHub Releases](https://github.com/Kilbex/Herdway/releases/latest)에서 유니버설 macOS 디스크 이미지(**Apple Silicon 및 Intel**, **macOS 14.5 이상**)를 바로 다운로드할 수 있습니다.
 
-1. [최신 릴리스](https://github.com/Kilbex/Herdway/releases/latest)에서 **`Herdway-2.3.0.dmg`**와 **`SHA256SUMS.txt`**를 다운로드하고 필요 시 체크섬을 확인합니다.
+1. [최신 릴리스](https://github.com/Kilbex/Herdway/releases/latest)에서 **`Herdway-2.3.1.dmg`**와 **`SHA256SUMS.txt`**를 다운로드하고 필요 시 체크섬을 확인합니다.
 
    ```sh
    shasum -a 256 -c SHA256SUMS.txt
