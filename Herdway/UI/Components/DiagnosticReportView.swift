@@ -29,7 +29,7 @@ struct DiagnosticReportView: View {
             .background(HerdwayTheme.surface)
 
             ScrollView {
-                Text(text.isEmpty ? "Gathering…" : text)
+                Text(text.isEmpty ? HerdwayL10n.string("Gathering…") : text)
                     .font(.herdwayMono)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,7 +58,7 @@ struct DiagnosticReportView: View {
                 Button("Copy") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
-                    notice = "Copied"
+                    notice = HerdwayL10n.string("Copied")
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -73,8 +73,8 @@ struct DiagnosticReportView: View {
         .fileExporter(isPresented: $exporting, document: document, contentType: .plainText,
                       defaultFilename: "Herdway diagnostic report.txt") { result in
             switch result {
-            case .success: notice = "Saved"
-            case .failure(let error): notice = "Could not save: \(error.localizedDescription)"
+            case .success: notice = HerdwayL10n.string("Saved")
+            case .failure(let error): notice = HerdwayL10n.format("Could not save: %@", error.localizedDescription)
             }
         }
     }

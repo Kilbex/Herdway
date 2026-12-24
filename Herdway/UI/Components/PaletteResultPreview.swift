@@ -28,8 +28,8 @@ struct PalettePreviewContent {
         case .project(let folder):
             path = FS.abbreviate(folder)
             finderLocation = DiskLocation(kind: .projectFolder, path: folder, knownMissing: item.demoted)
-            if item.demoted { summary = "Folder missing" }
-            else { summary = item.recency.map { "Last used " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "" }
+            if item.demoted { summary = HerdwayL10n.string("Folder missing") }
+            else { summary = item.recency.map { HerdwayL10n.format("Last used %@", $0.formatted(date: .abbreviated, time: .shortened)) } ?? "" }
         default: break
         }
     }
@@ -43,14 +43,18 @@ struct PaletteResultPreview: View {
 
     private var item: PaletteItem { content.item }
     private var role: String {
-        switch item.kind {
-        case .destination: "Destination"
-        case .command: "Action"
-        case .project: "Project"
-        case .session: "Conversation"
-        case .skill: "Skill"
-        case .server: "MCP server"
-        case .agent: "Agent"
+        Self.roleTitle(for: item.kind)
+    }
+
+    nonisolated static func roleTitle(for kind: PaletteItem.Kind) -> String {
+        switch kind {
+        case .destination: HerdwayL10n.string("Destination")
+        case .command: HerdwayL10n.string("Action")
+        case .project: HerdwayL10n.string("Project")
+        case .session: HerdwayL10n.string("Conversation")
+        case .skill: HerdwayL10n.string("Skill")
+        case .server: HerdwayL10n.string("MCP server")
+        case .agent: HerdwayL10n.string("Agent")
         }
     }
 

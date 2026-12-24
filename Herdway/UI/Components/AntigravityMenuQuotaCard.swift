@@ -6,8 +6,8 @@ struct AntigravityMenuQuotaCard: View {
     let summary: QuotaAgentSummary?
 
     private var actionTitle: String {
-        if model.antigravityCheck == .checking { return "Checking…" }
-        return summary == nil ? "Check usage" : "Refresh usage"
+        if model.antigravityCheck == .checking { return HerdwayL10n.string("Checking…") }
+        return HerdwayL10n.string(summary == nil ? "Check usage" : "Refresh usage")
     }
 
     var body: some View {

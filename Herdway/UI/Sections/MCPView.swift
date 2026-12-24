@@ -525,10 +525,10 @@ struct MCPInspector: View {
     }
 
     private var checkTitle: String {
-        if running == checkKey { return "Checking…" }
-        if server.requiresCheckApproval { return "Review check…" }
-        if !diagnosis.permitsCheck { return "Recheck prerequisites" }
-        return model.benchResults[server.id] == nil ? "Check this server" : "Retry this server"
+        if running == checkKey { return HerdwayL10n.string("Checking…") }
+        if server.requiresCheckApproval { return HerdwayL10n.string("Review check…") }
+        if !diagnosis.permitsCheck { return HerdwayL10n.string("Recheck prerequisites") }
+        return HerdwayL10n.string(model.benchResults[server.id] == nil ? "Check this server" : "Retry this server")
     }
 
     private func requestCheck() {

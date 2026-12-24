@@ -231,13 +231,14 @@ struct PaletteCatalog: Sendable {
         }
         for m in inventory.mcpServers {
             items.append(PaletteItem(id: "server/" + m.id, kind: .server, title: m.name,
-                                     subtitle: "\(m.agent.shortName) · \(m.transport.label) · \(m.enabled ? "enabled" : "disabled")",
+                                     subtitle: "\(m.agent.shortName) · \(m.transport.label) · \(HerdwayL10n.string(m.enabled ? "enabled" : "disabled"))",
                                      symbol: "server.rack", agent: m.agent, target: .server(id: m.id),
                                      recency: m.lastUsed, keywords: m.displayCommand, sourcePath: m.sourceFile))
         }
+        let installedLabel = HerdwayL10n.string("installed")
         for a in inventory.agents where a.isInstalled {
             items.append(PaletteItem(id: "agent/" + a.kind.rawValue, kind: .agent, title: a.kind.displayName,
-                                     subtitle: a.version.map { "v\($0) · installed" } ?? "installed",
+                                     subtitle: a.version.map { "v\($0) · \(installedLabel)" } ?? installedLabel,
                                      symbol: a.kind.symbol, agent: a.kind, target: .agent(a.kind),
                                      recency: a.lastActivity, keywords: a.kind.cliName, sourcePath: a.homeExists ? a.homePath : a.cliPath))
         }
@@ -319,7 +320,7 @@ struct PaletteCatalog: Sendable {
                 if recent.count > 3 { recent.removeLast() }
             }
             let lead = recent.isEmpty ? [] : [PaletteSection(kind: .session, items: Array(recent.prefix(3)),
-                                                            matched: min(3, recent.count), heading: "Pick up where you left off")]
+                                                            matched: min(3, recent.count), heading: HerdwayL10n.string("Pick up where you left off"))]
             return lead + [PaletteSection(kind: .destination, items: Self.destinations, matched: Self.destinations.count),
                     PaletteSection(kind: .command, items: Self.commands, matched: Self.commands.count)]
         }
@@ -496,7 +497,9 @@ struct QuickNavigationView: View {
 
     private var emptyResults: some View {
         let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return EmptyHint(title: hasQuery ? "Nothing matches “\(query)”" : "No \(scope.title.lowercased()) here yet",
+        return EmptyHint(title: hasQuery
+                             ? HerdwayL10n.format("Nothing matches “%@”", query)
+                             : HerdwayL10n.format("No %@ here yet", scope.title.lowercased()),
                          detail: scope == .all ? "Try a project name, a conversation title or an action."
                             : "Search Everything to include the rest of your workspace.",
                          symbol: "magnifyingglass",

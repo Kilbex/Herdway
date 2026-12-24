@@ -361,14 +361,14 @@ private struct MenuBarActivityBlock: View {
                 Spacer()
                 Button { openSection(.runtime) } label: {
                     HStack(spacing: 4) {
-                        Text(scanning ? "View sessions" : Format.count(runtime.liveSessions.count, "session"))
+                        Text(scanning ? HerdwayL10n.string("View sessions") : Format.count(runtime.liveSessions.count, "session"))
                         Image(systemName: "chevron.right").imageScale(.small)
                     }
                     .frame(minHeight: 22)
                 }
                 .buttonStyle(.inlineLink).font(.callout)
                 .accessibilityLabel("Open \(SidebarSection.runtime.title)")
-                .accessibilityValue(scanning ? "Checking" : Format.count(runtime.liveSessions.count, "session"))
+                .accessibilityValue(scanning ? HerdwayL10n.string("Checking") : Format.count(runtime.liveSessions.count, "session"))
             }
             if let waitingHeadline {
                 Label(waitingHeadline, systemImage: "hand.raised.fill")
@@ -429,7 +429,11 @@ private struct MenuBarActivityBlock: View {
             if live.count > 2 {
                 let hidden = live.dropFirst(2).flatMap { [$0.parent] + $0.children }
                 let alsoWaiting = hidden.waitingForYou.count
-                Button("View \(Format.count(hidden.count, "more live session"))" + (alsoWaiting > 0 ? " · \(alsoWaiting) waiting for you" : "")) { openSection(.runtime) }
+                let hiddenCount = Format.count(hidden.count, "more live session")
+                let overflowTitle = alsoWaiting > 0
+                    ? HerdwayL10n.format("View %@ · %lld waiting for you", hiddenCount, alsoWaiting)
+                    : HerdwayL10n.format("View %@", hiddenCount)
+                Button(overflowTitle) { openSection(.runtime) }
                     .buttonStyle(.inlineLink).font(.caption)
             }
         }

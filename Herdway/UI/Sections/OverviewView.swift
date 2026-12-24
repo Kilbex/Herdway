@@ -1020,12 +1020,18 @@ enum OverviewEmptyCopy {
 
     static func action(installed: [AgentKind], hasInventory: Bool) -> Action {
         if hasInventory {
-            return Action(heading: "Your setup is in view", title: "Explore inventory", symbol: "square.stack.3d.up", destination: .inventory)
+            return Action(heading: HerdwayL10n.string("Your setup is in view"),
+                          title: HerdwayL10n.string("Explore inventory"),
+                          symbol: "square.stack.3d.up", destination: .inventory)
         }
         if !installed.isEmpty {
-            return Action(heading: "Ready for your first session", title: "See agents", symbol: "cpu", destination: .agents)
+            return Action(heading: HerdwayL10n.string("Ready for your first session"),
+                          title: HerdwayL10n.string("See agents"),
+                          symbol: "cpu", destination: .agents)
         }
-        return Action(heading: "Welcome to Herdway", title: "See supported agents", symbol: "cpu", destination: .agents)
+        return Action(heading: HerdwayL10n.string("Welcome to Herdway"),
+                      title: HerdwayL10n.string("See supported agents"),
+                      symbol: "cpu", destination: .agents)
     }
 
     static func verdict(installed: [AgentKind]) -> String {

@@ -175,4 +175,67 @@ import Testing
             }
         }
     }
+
+    @MainActor @Test func greetingEmptyCopyPaletteAndMenuStringsLocalizeAcrossLanguages() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let morning = calendar.date(from: DateComponents(year: 2026, month: 10, day: 18, hour: 9))!
+        let recent = Date(timeIntervalSince1970: 1_760_000_000)
+
+        var inventory = Inventory()
+        inventory.mcpServers = [InventoryFixture.server("linear")]
+        inventory.agents = [AgentStatus(kind: .claude, homeExists: true, cliPath: "/usr/local/bin/claude",
+                                        version: "2.1.0", homePath: "/fixture", dataSizeBytes: 0, lastActivity: recent)]
+        var session = SessionRecord(agent: .claude, sessionId: "recent-1", projectPath: "/fixture/app",
+                                    title: "Fix palette", firstPrompt: "Fix palette", startedAt: recent, endedAt: recent,
+                                    models: [], usage: TokenUsage(), costEstimate: nil, turns: 1, userMessages: 1,
+                                    toolCalls: [:], toolResultChars: [:], skillsInvoked: [:], agentsSpawned: [:],
+                                    commandsInvoked: [:], firstTurnContextTokens: nil, lastContextTokens: nil,
+                                    contextWindow: nil, transcriptPath: "", transcriptBytes: 0, cliVersion: nil,
+                                    gitBranch: nil, isSubagent: false, source: nil, resumeCommand: nil)
+        session.lastTurnStartedAt = recent
+        let missingProject = PaletteItem(id: "project/missing", kind: .project, title: "Ghost", subtitle: "/missing",
+                                         symbol: "folder.badge.questionmark", target: .project(path: "/missing"),
+                                         recency: recent, demoted: true)
+
+        for lang in HerdwayLanguage.allCases where lang != .en {
+            HerdwayLocalization.withLanguage(lang) {
+                let greeting = OverviewGreeting.title(at: morning, fullName: "Alex Rivera", calendar: calendar)
+                #expect(greeting.contains("Alex") && greeting != "Good morning, Alex", "Greeting stayed English in \(lang.rawValue)")
+                if lang == .ja { #expect(greeting.contains("、")) }
+                if lang == .zhHans || lang == .zhHant { #expect(greeting.contains("，")) }
+
+                let welcome = OverviewEmptyCopy.action(installed: [], hasInventory: false)
+                #expect(welcome.heading != "Welcome to Herdway" && welcome.title != "See supported agents")
+                let firstSession = OverviewEmptyCopy.action(installed: [.claude], hasInventory: false)
+                #expect(firstSession.heading != "Ready for your first session" && firstSession.title != "See agents")
+                let setup = OverviewEmptyCopy.action(installed: [.claude], hasInventory: true)
+                #expect(setup.heading != "Your setup is in view" && setup.title != "Explore inventory")
+
+                #expect(PaletteResultPreview.roleTitle(for: .project) != "Project")
+                #expect(PaletteResultPreview.roleTitle(for: .server) != "MCP server")
+                let preview = PalettePreviewContent(item: missingProject, sessionByID: { _ in nil })
+                #expect(preview.summary != "Folder missing")
+
+                let catalog = PaletteCatalog.build(inventory: inventory, sessions: [session])
+                let leadHeading = catalog.search("").first?.heading
+                #expect(leadHeading != nil && leadHeading != "Pick up where you left off")
+                let serverSubtitle = catalog.items.first(where: { $0.kind == .server })?.subtitle ?? ""
+                #expect(!serverSubtitle.hasSuffix("enabled"))
+                let agentSubtitle = catalog.items.first(where: { $0.kind == .agent })?.subtitle ?? ""
+                #expect(!agentSubtitle.hasSuffix("installed"))
+
+                let overflow = HerdwayL10n.format("View %@ · %lld waiting for you", Format.count(2, "more live session"), 1)
+                #expect(overflow.contains("2") && overflow.contains("1") && !overflow.hasPrefix("View "))
+                #expect(HerdwayL10n.string("Check usage") != "Check usage")
+                #expect(HerdwayL10n.string("Refresh usage") != "Refresh usage")
+                #expect(HerdwayL10n.string("Quota windows") != "Quota windows")
+                #expect(HerdwayL10n.string("Gathering…") != "Gathering…")
+                #expect(HerdwayL10n.string("Saved") != "Saved")
+                #expect(HerdwayL10n.string("Copied") != "Copied")
+                #expect(InstructionColumn.readBy.title != "Read by")
+                #expect(CommandColumn.command.title != "Command")
+            }
+        }
+    }
 }

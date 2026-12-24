@@ -251,7 +251,7 @@ struct SuiteDirectory: View {
 
     private func projectRow(_ project: HerdwayProject) -> some View {
         let metric = liveMetric(for: project)
-        let destination = project == .quotaPier ? "Quota windows" : project.destination.title
+        let destination = project == .quotaPier ? HerdwayL10n.string("Quota windows") : project.destination.title
         return Button {
             if project == .quotaPier {
                 model.navigate(to: .overview, anchor: OverviewVerdict.quotaCardAnchor)
