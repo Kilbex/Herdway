@@ -19,8 +19,13 @@ final class SessionDetailController: ObservableObject {
     var requestedID: String?
     var generation: UInt64 = 0
     var task: Task<Void, Never>?
+    var rebuildGeneration: UInt64 = 0
+    var rebuildTask: Task<Void, Never>?
 
-    deinit { task?.cancel() }
+    deinit {
+        task?.cancel()
+        rebuildTask?.cancel()
+    }
 
     func state(for session: SessionRecord) -> State? {
         guard let state, state.sessionID == session.id else { return nil }
@@ -58,6 +63,9 @@ extension AppModel {
     /// A full refresh owns the dependent usage/forecast work until its last phase, not only its index pass.
     /// Queue this request again so a late scan cannot put older derived values over the accepted details.
     func pauseSessionDetailsForRefresh() {
+        sessionDetails.rebuildGeneration &+= 1
+        sessionDetails.rebuildTask?.cancel()
+        sessionDetails.rebuildTask = nil
         guard let id = sessionDetails.requestedID else {
             sessionDetails.state = nil
             return
@@ -113,7 +121,7 @@ extension AppModel {
                 self.sessionDetails.state = .init(sessionID: id, phase: .loaded, readAt: readAt)
                 HerdwayAccessibility.announce("Session details loaded. Recorded changes and ending are available in Details.")
                 Snapshotter.note("session-details loaded \(id) records=\(index.sessions.count)")
-                await self.rebuildAfterSessionDetails(revision: revision, selectedID: id)
+                await self.runSessionDetailRebuild(revision: revision, selectedID: id)
             case .cancelled:
                 self.sessionDetails.task = nil
                 self.sessionDetails.requestedID = nil
@@ -131,22 +139,56 @@ extension AppModel {
         HerdwayAccessibility.announce("Session details could not be loaded. " + message)
     }
 
+    func runSessionDetailRebuild(
+        revision: UInt64,
+        selectedID: String,
+        assemble: (@Sendable (SessionIndex, Inventory, Bool) async -> (UsageSignals, Inventory))? = nil
+    ) async {
+        sessionDetails.rebuildTask?.cancel()
+        sessionDetails.rebuildGeneration &+= 1
+        let generation = sessionDetails.rebuildGeneration
+        let rebuild = Task { [weak self] in
+            guard let self else { return }
+            if let assemble {
+                await self.rebuildAfterSessionDetails(revision: revision, selectedID: selectedID, assemble: assemble)
+            } else {
+                await self.rebuildAfterSessionDetails(revision: revision, selectedID: selectedID)
+            }
+        }
+        sessionDetails.rebuildTask = rebuild
+        await rebuild.value
+        if sessionDetails.rebuildGeneration == generation {
+            sessionDetails.rebuildTask = nil
+        }
+    }
+
     /// Metadata-only enrichment must update every dependent total without running a refresh, an agent or a bench.
-    private func rebuildAfterSessionDetails(revision: UInt64, selectedID: String) async {
+    func rebuildAfterSessionDetails(
+        revision: UInt64,
+        selectedID: String,
+        assemble: @escaping @Sendable (SessionIndex, Inventory, Bool) async -> (UsageSignals, Inventory) = { index, existingInventory, includeTemporary in
+            await Task.detached(priority: .userInitiated) {
+                let signals = UsageAggregator.aggregate(sessions: index, inventory: existingInventory)
+                var updated = UsageAggregator.apply(usage: signals, to: existingInventory)
+                updated.projects = ProjectAssembler.assemble(inventory: updated, sessions: index, includeTemporary: includeTemporary)
+                return (signals, updated)
+            }.value
+        }
+    ) async {
+        let scan = scanGeneration
+        let invRev = inventoryRevision
         let index = sessions
         let existingInventory = inventory
         let includeTemporary = preferences.includeTemporaryProjects
-        let assembled = await Task.detached(priority: .userInitiated) { () -> (UsageSignals, Inventory) in
-            let signals = UsageAggregator.aggregate(sessions: index, inventory: existingInventory)
-            var updated = UsageAggregator.apply(usage: signals, to: existingInventory)
-            updated.projects = ProjectAssembler.assemble(inventory: updated, sessions: index, includeTemporary: includeTemporary)
-            return (signals, updated)
-        }.value
-        guard !Task.isCancelled, !isRefreshing, sessionIndexRevision == revision else { return }
+        let assembled = await assemble(index, existingInventory, includeTemporary)
+        guard !Task.isCancelled, !isRefreshing,
+              scan == scanGeneration, invRev == inventoryRevision, sessionIndexRevision == revision else { return }
         usage = assembled.0
         inventory = assembled.1
+        let updatedInvRev = inventoryRevision
         if let selected = sessions.record(id: selectedID) { await checkGit(for: selected) }
-        guard !Task.isCancelled, !isRefreshing, sessionIndexRevision == revision else { return }
+        guard !Task.isCancelled, !isRefreshing,
+              scan == scanGeneration, updatedInvRev == inventoryRevision, sessionIndexRevision == revision else { return }
         // This existing path recomputes forecasts, effective switches, findings, verdict and fix outcomes;
         // it does not start the benchmark its name refers to.
         await recomputeAfterBench()

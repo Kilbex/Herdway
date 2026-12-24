@@ -13,7 +13,7 @@ extension AppModel {
     /// The git to run, found once per launch. Never `/usr/bin/git` itself: see `GitTool`.
     func resolveGitTool() async -> String? {
         if let known = gitTool { return known }
-        let found = await GitTool.resolve()
+        let found = await gitToolResolver()
         gitTool = .some(found)
         return found
     }
@@ -154,24 +154,27 @@ extension AppModel {
     func checkGit(for session: SessionRecord) async {
         guard preferences.checkGitForEdits, !gitChecksInFlight.contains(session.id),
               let files = changedFiles(of: session)?.files, files.contains(where: \.tally.wasChanged) else { return }
+        gitChecksInFlight.insert(session.id)
+        defer { gitChecksInFlight.remove(session.id) }
         guard let tool = await resolveGitTool() else {
             git = GitSnapshot(unavailable: .gitMissing)
             await prepareEditFacts()
             await refreshLiveFindings()
             return
         }
-        gitChecksInFlight.insert(session.id)
-        defer { gitChecksInFlight.remove(session.id) }
-        let records = sessions.sessions
-        let roots = recordedFacts.roots.isEmpty ? RunRoots.map(records) : recordedFacts.roots
-        let asking = GitPass.Asking(session: session.id, at: session.endedAt ?? session.startedAt ?? Date(),
-                                    files: Dictionary(files.map { ($0.path, $0.tally) }, uniquingKeysWith: +))
         await afterEarlierGitPass { [weak self] in
-            guard let self else { return }
+            guard let self, self.preferences.checkGitForEdits else { return }
             let previous = self.git
+            let records = self.sessions.sessions
+            let roots = self.recordedFacts.roots.isEmpty ? RunRoots.map(records) : self.recordedFacts.roots
+            let currentSession = self.sessions.record(id: session.id) ?? session
+            let currentFiles = self.changedFiles(of: currentSession)?.files ?? files
+            let asking = GitPass.Asking(session: currentSession.id, at: currentSession.endedAt ?? currentSession.startedAt ?? Date(),
+                                        files: Dictionary(currentFiles.map { ($0.path, $0.tally) }, uniquingKeysWith: +))
+            let runner = self.gitRunnerFactory?(tool) ?? GitPass.runner(git: tool)
             let result = await Self.within(seconds: Self.gitPassDeadline) {
                 let askings = EditFacts.askings(records, roots: roots).filter { $0.session != asking.session } + [asking]
-                return await GitPass.run(askings, previous: previous, force: true, run: GitPass.runner(git: tool), only: [asking.session])
+                return await GitPass.run(askings, previous: previous, force: true, run: runner, only: [asking.session])
             }
             guard let result, self.preferences.checkGitForEdits else { return }
             self.git = result.snapshot

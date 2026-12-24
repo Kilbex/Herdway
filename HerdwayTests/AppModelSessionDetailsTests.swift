@@ -196,4 +196,81 @@ struct AppModelSessionDetailsTests {
         }
         #expect(AXTree.words(in: host).contains { $0.contains(message) })
     }
+
+    private actor Signal {
+        private var opened = false
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        func wait() async {
+            if opened { return }
+            await withCheckedContinuation { waiters.append($0) }
+        }
+        func open() {
+            opened = true
+            let pending = waiters
+            waiters.removeAll()
+            for waiter in pending { waiter.resume() }
+        }
+    }
+
+    @Test func rebuildAfterSessionDetailsDoesNotOverwriteNewerInventoryFromConcurrentScan() async throws {
+        let home = SessionDetailReadTests.Home(); try home.write()
+        let model = model(home)
+        let selected = try await seed(model)
+        let revision = model.sessionIndexRevision
+        let started = Signal()
+        let release = Signal()
+
+        let rebuild = Task {
+            await model.runSessionDetailRebuild(revision: revision, selectedID: selected.id) { _, existingInventory, _ in
+                await started.open()
+                await release.wait()
+                return (UsageSignals(), existingInventory)
+            }
+        }
+        await started.wait()
+
+        // Simulate a bookkeeping-only scan replacing inventory while sessionIndexRevision stays unchanged.
+        var newer = Inventory()
+        newer.plugins = [PluginRecord(agent: .claude, identifier: "fresh@scan", name: "Fresh",
+                                      enabled: true, sizeBytes: 1, skillCount: 0, agentCount: 0, commandCount: 0,
+                                      hookCount: 0, mcpServerCount: 0, usageCount: 0, isCached: true, issues: [])]
+        model.inventory = newer
+        #expect(model.sessionIndexRevision == revision)
+        #expect(!model.isRefreshing)
+
+        await release.open()
+        await rebuild.value
+        #expect(model.inventory.plugins.map(\.identifier) == ["fresh@scan"])
+    }
+
+    @Test func pauseSessionDetailsForRefreshCancelsInFlightRebuildAfterLoaded() async throws {
+        let home = SessionDetailReadTests.Home(); try home.write()
+        let model = model(home)
+        let selected = try await seed(model)
+        let revision = model.sessionIndexRevision
+        let started = Signal()
+        let release = Signal()
+
+        var stale = Inventory()
+        stale.plugins = [PluginRecord(agent: .claude, identifier: "stale@rebuild", name: "Stale",
+                                      enabled: true, sizeBytes: 1, skillCount: 0, agentCount: 0, commandCount: 0,
+                                      hookCount: 0, mcpServerCount: 0, usageCount: 0, isCached: true, issues: [])]
+        let staleCopy = stale
+        let rebuild = Task {
+            await model.runSessionDetailRebuild(revision: revision, selectedID: selected.id) { _, _, _ in
+                await started.open()
+                await release.wait()
+                return (UsageSignals(), staleCopy)
+            }
+        }
+        await started.wait()
+        #expect(model.sessionDetails.requestedID == nil)
+        #expect(model.sessionDetails.rebuildTask != nil)
+
+        model.pauseSessionDetailsForRefresh()
+        #expect(model.sessionDetails.rebuildTask == nil)
+        await release.open()
+        await rebuild.value
+        #expect(model.inventory.plugins.isEmpty)
+    }
 }

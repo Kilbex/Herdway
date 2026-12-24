@@ -694,3 +694,127 @@ struct FileEditTests {
         #expect(try #require(CodexSessions.indexed(try thread([meta(), error, message], id: "cr"), readInFull: true).record).lastTurnEnding == nil)
     }
 }
+
+@MainActor
+@Suite(.sandboxedWrites)
+struct CheckGitConcurrencyTests {
+    private func makeRepo(_ name: String, file: String) throws -> (repo: String, filePath: String) {
+        let dir = TestSandbox.tempDirectory(name)
+        let gitDir = dir.appending(path: ".git")
+        try FileManager.default.createDirectory(at: gitDir, withIntermediateDirectories: true)
+        try "ref: refs/heads/main\n".write(to: gitDir.appending(path: "HEAD"), atomically: true, encoding: .utf8)
+        let target = dir.appending(path: file)
+        try "let x = 1\n".write(to: target, atomically: true, encoding: .utf8)
+        let resolvedPath = GitLocator.real(dir.path) ?? dir.path
+        let resolved = URL(fileURLWithPath: resolvedPath)
+        return (resolvedPath, resolved.appending(path: file).path)
+    }
+
+    private func makeSession(_ id: String, project: String, files: [String]) -> SessionRecord {
+        let now = Date()
+        var tally = FileEditTally()
+        tally.edits = 1
+        tally.place = .insideProject
+        tally.lastAt = now
+        tally.changedAt = now
+        var record = SessionRecord(
+            agent: .claude, sessionId: id, projectPath: project, title: id, firstPrompt: "",
+            startedAt: now.addingTimeInterval(-60), endedAt: now, models: [], usage: TokenUsage(),
+            costEstimate: nil, turns: 1, userMessages: 1, toolCalls: [:], toolResultChars: [:],
+            skillsInvoked: [:], agentsSpawned: [:], commandsInvoked: [:], firstTurnContextTokens: nil,
+            lastContextTokens: nil, contextWindow: nil, transcriptPath: "/t/\(id).jsonl",
+            transcriptBytes: 1, cliVersion: nil, gitBranch: nil, isSubagent: false, source: nil, resumeCommand: nil
+        )
+        record.fileEdits = Dictionary(uniqueKeysWithValues: files.map { ($0, tally) })
+        return record
+    }
+
+    @Test func checkGitMarksInFlightBeforeToolResolutionAndReadsFreshSessionsInQueue() async throws {
+        let (repo1, file1) = try makeRepo("checkgit-repo1", file: "a.swift")
+        let (repo2, file2) = try makeRepo("checkgit-repo2", file: "b.swift")
+
+        let model = AppModel(preferences: Preferences(defaults: TestDefaults.make("checkgit-race")))
+        let sessionA = makeSession("sA", project: repo1, files: [file1])
+        model.sessions.sessions = [sessionA]
+        model.rebuildCoverage()
+
+        actor Signal {
+            private var opened = false
+            private var waiters: [CheckedContinuation<Void, Never>] = []
+            func wait() async {
+                if opened { return }
+                await withCheckedContinuation { waiters.append($0) }
+            }
+            func open() {
+                opened = true
+                let pending = waiters
+                waiters.removeAll()
+                for waiter in pending { waiter.resume() }
+            }
+        }
+        actor Recorder {
+            var resolves = 0
+            var folders: [String] = []
+            func recordResolve() { resolves += 1 }
+            func recordFolder(_ folder: String) { folders.append(folder) }
+        }
+        let recorder = Recorder()
+        let resolveStarted = Signal()
+        let resolveRelease = Signal()
+        model.gitToolResolver = {
+            await recorder.recordResolve()
+            await resolveStarted.open()
+            await resolveRelease.wait()
+            return "/usr/bin/true"
+        }
+        model.gitRunnerFactory = { _ in
+            { _, folder, _ in
+                await recorder.recordFolder(folder)
+                return ShellResult(status: 0, stdout: Data(), stderr: Data(), timedOut: false, duration: 0)
+            }
+        }
+
+        // 1. Second concurrent call during resolveGitTool must be deduplicated via gitChecksInFlight.
+        let first = Task { await model.checkGit(for: sessionA) }
+        await resolveStarted.wait()
+        #expect(model.gitChecksInFlight.contains(sessionA.id))
+
+        let duplicate = Task { await model.checkGit(for: sessionA) }
+        await duplicate.value
+        #expect(await recorder.resolves == 1)
+
+        await resolveRelease.open()
+        await first.value
+        #expect(!model.gitChecksInFlight.contains(sessionA.id))
+        #expect(await recorder.folders.contains(repo1))
+
+        // 2. A queued checkGit reads fresh sessions after waiting behind an earlier git pass.
+        let queueStarted = Signal()
+        let queueRelease = Signal()
+        let sessionB = makeSession("sB", project: repo1, files: [file1])
+        model.sessions.sessions = [sessionA, sessionB]
+        model.rebuildCoverage()
+        model.gitRunnerFactory = { _ in
+            { _, folder, _ in
+                await recorder.recordFolder(folder)
+                return ShellResult(status: 0, stdout: Data(), stderr: Data(), timedOut: false, duration: 0)
+            }
+        }
+        model.gitQueue = Task {
+            await queueStarted.open()
+            await queueRelease.wait()
+        }
+        await queueStarted.wait()
+
+        let queuedCheck = Task { await model.checkGit(for: sessionB) }
+        while !model.gitChecksInFlight.contains(sessionB.id) { await Task.yield() }
+
+        let updatedB = makeSession("sB", project: repo1, files: [file1, file2])
+        model.sessions.sessions = [sessionA, updatedB]
+        model.rebuildCoverage()
+
+        await queueRelease.open()
+        await queuedCheck.value
+        #expect(await recorder.folders.contains(repo2))
+    }
+}

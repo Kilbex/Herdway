@@ -437,6 +437,8 @@ final class AppModel: ObservableObject {
     /// The `git` to run, resolved once per launch; `.some(nil)` when none can be run without macOS offering to
     /// install the Command Line Tools.
     var gitTool: String?? = nil
+    var gitToolResolver: @Sendable () async -> String? = { await GitTool.resolve() }
+    var gitRunnerFactory: (@Sendable (String) -> GitRunner)? = nil
     /// The git pass under way, which the next one waits for (`afterEarlierGitPass`).
     var gitQueue: Task<Void, Never>?
     var editFactsGeneration: UInt64 = 0
@@ -663,7 +665,7 @@ final class AppModel: ObservableObject {
     /// Also left set by a check turned away by a bench already running, which makes the check when it ends.
     private var autoBenchDue = false
     /// Counts scans, so a bench recompute can tell that one started while it worked (`recomputeAfterBench`).
-    private var scanGeneration = 0
+    private(set) var scanGeneration = 0
     /// Bench results changed while a scan was running or overtook a recompute: recompute once the scans end.
     private var benchChangedDuringScan = false
     private var bootstrapped = false
