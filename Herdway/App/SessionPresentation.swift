@@ -41,7 +41,6 @@ struct SessionPresentation: Sendable {
                                             requestedDays: index.requestedHistoryDays, now: input.now)
         var facts = RecordedFacts.build(records, now: input.now)
         let pickups = MemoryPickups.sources(records, scopes: input.memoryScopes, labels: input.memoryLabels)
-        facts.chipMatches[.pickups] = Set(records.filter { SessionChip.pickups.matches($0) }.map(\.id))
         let followups = NotFollowedUp.select(records, scopes: input.memoryScopes, labels: input.memoryLabels, live: input.live, reviews: input.reviews, minimumSeconds: input.minimumTurnSeconds, now: input.now)
         facts.chipMatches[.notFollowedUp] = Set(followups.map(\.id))
         return Self(noProject: SessionProjectScope.noProject.conversationCount(in: records),

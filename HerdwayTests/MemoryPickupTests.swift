@@ -71,4 +71,50 @@ struct MemoryPickupTests {
         #expect((raw?["pickups"] as? [String: String])?[row.id] == "reexplained")
         #expect((raw?["reexplained"] as? [String])?.isEmpty == true)
     }
+
+    @Test func sessionPresentationPromotesSpawnedPickupToTopLevelParent() {
+        let parent = session("parent", agent: .claude, time: 100)
+        var child = session("parent:agent-1", agent: .claude, time: 110)
+        child.isSubagent = true
+        child.parentSessionId = "parent"
+        child.memoryCalls = [MemoryCall(id: "c1", tool: "pickup", outcome: "found")]
+        var index = SessionIndex()
+        index.sessions = [child, parent]
+        let presentation = SessionPresentation.build(.init(index: index, removed: [], git: GitSnapshot()))
+        #expect(presentation.facts.chipMatches[.pickups]?.contains(child.id) == true)
+        #expect(presentation.facts.chipMatches[.pickups]?.contains(parent.id) == true)
+    }
+
+    @MainActor @Test func refreshPickupSourcesRetriesAgainstNewerPublishedSnapshotWithoutDroppingPickups() async {
+        let model = AppModel(preferences: Preferences(defaults: TestDefaults.make("pickup-refresh")))
+        let a = session("a", agent: .claude, time: 100)
+        let b = session("b", agent: .codex, time: 200)
+        let c = session("c", agent: .codex, time: 300)
+        var child = session("a:agent-1", agent: .claude, time: 110)
+        child.isSubagent = true
+        child.parentSessionId = "a"
+        child.memoryCalls = [MemoryCall(id: "p1", tool: "pickup", outcome: "found")]
+
+        var first = SessionIndex(); first.sessions = [b, a]
+        var secondBuilder = SessionIndex(); secondBuilder.sessions = [c, b, child, a]
+        let second = secondBuilder
+        _ = await model.publishSessionIndex(first, revision: 1)
+
+        actor Counter {
+            var count = 0
+            func next() -> Int { count += 1; return count }
+        }
+        let counter = Counter()
+        await model.refreshPickupSources { records, scopes, labels in
+            let pass = await counter.next()
+            if pass == 1 {
+                _ = await model.publishSessionIndex(second, revision: 2)
+            }
+            return MemoryPickups.sources(records, scopes: scopes, labels: labels)
+        }
+        #expect(await counter.count == 2)
+        #expect(model.sessionState.snapshot.presentation.pickupSources[c.id]?.id == a.id)
+        #expect(model.chipMatches(.pickups).contains(a.id))
+        #expect(model.chipMatches(.pickups).contains(child.id))
+    }
 }

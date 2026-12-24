@@ -101,7 +101,13 @@ final class AppModel: ObservableObject {
         preferences.globalLiveShortcut = enabled && registered
         shortcutIssue = registered ? nil : HerdwayL10n.string("macOS could not register this shortcut. Check for another app using it.")
     }
-    @Published var privacyMode = false
+    @Published var privacyMode = false {
+        didSet {
+            guard privacyMode else { return }
+            continuationProposal &+= 1
+            pendingContinuation = nil
+        }
+    }
     private var statusPublishedAt = Date.distantPast
     private let viewState = WorkspaceViewState()
     private let quotaState = QuotaState()
@@ -689,6 +695,7 @@ final class AppModel: ObservableObject {
     let projectMemoryClient = ProjectMemoryClient()
     @Published var memoryRevision = 0
     @Published var pendingContinuation: ContinueRequest?
+    var continuationProposal: UInt64 = 0
     let continueLocations = ContinueLocations()
     private(set) var memoryLabels = MemoryLabels()
     var notFollowedUp: [SessionRecord] {
@@ -1095,6 +1102,8 @@ final class AppModel: ObservableObject {
         quitting = true
         if showWelcome { welcomeClosedWithoutAnswer() }
         pendingChange = nil
+        continuationProposal &+= 1
+        pendingContinuation = nil
         // Sheets the model does not own — the Suite showcase, the Doctor's limits sheet — close the same way.
         for window in NSApp.windows { if let sheet = window.attachedSheet { window.endSheet(sheet) } }
         let finish = terminate
@@ -1484,13 +1493,10 @@ final class AppModel: ObservableObject {
         await ClaudeFollowRunner.shared.run(client: projectMemoryClient, trigger: reason == .launch ? .launch : reason == .fileChange ? .noteChange : .rescan,
             onChange: { [weak self] in if let self { await self.memoryDidSync() } })
         if let labels = try? await MemoryLabelsStore.shared.load() { memoryLabels = labels }
-        availability.indexed(idx.sessions, labels: memoryLabels, notesOn: notesEnabledForQuit)
-        memoryScopes = (try? await projectMemoryClient.sessionScopes(records: idx.sessions,
+        availability.indexed(sessions.sessions, labels: memoryLabels, notesOn: notesEnabledForQuit)
+        memoryScopes = (try? await projectMemoryClient.sessionScopes(records: sessions.sessions,
             paths: assembled.1.projects.map(\.path), includeRegisteredBindings: true)) ?? memoryScopes
-        let pickupRecords = idx.sessions, pickupScopes = memoryScopes, pickupLabels = memoryLabels
-        let pickups = await Task.detached(priority: .utility) { MemoryPickups.sources(pickupRecords, scopes: pickupScopes, labels: pickupLabels) }.value
-        sessionState.snapshot.presentation.pickupSources = pickups
-        sessionState.snapshot.presentation.facts.chipMatches[.pickups] = Set(idx.sessions.filter { SessionChip.pickups.matches($0) }.map(\.id))
+        await refreshPickupSources()
         memoryRevision += 1
         await refreshFollowups()
         if watcher != nil { await installWatcher() }
@@ -2421,6 +2427,7 @@ final class AppModel: ObservableObject {
     /// backstop for changes made outside this view. Turning off also releases stale suppression.
     func workNotesSettingChanged(enabled: Bool) {
         notesEnabledForQuit = enabled
+        continueLocations.invalidateAll()
         if !enabled {
             workNoteRefreshToken = UUID()
             workNoteRefreshTask?.cancel()
@@ -2696,6 +2703,26 @@ final class AppModel: ObservableObject {
     }
 
     func memoryDidSync() { memoryRevision += 1 }
+    func refreshPickupSources(
+        compute: @escaping @Sendable ([SessionRecord], [String: SessionMemoryScope], MemoryLabels) async -> [String: SessionRecord] = { records, scopes, labels in
+            await Task.detached(priority: .utility) { MemoryPickups.sources(records, scopes: scopes, labels: labels) }.value
+        }
+    ) async {
+        while !Task.isCancelled {
+            let version = sessionState.version
+            let records = sessions.sessions
+            let scopes = memoryScopes, labels = memoryLabels
+            let pickups = await compute(records, scopes, labels)
+            guard !Task.isCancelled else { return }
+            guard version == sessionState.version, scopes == memoryScopes, labels.excluded == memoryLabels.excluded else { continue }
+            if sessionState.snapshot.presentation.pickupSources != pickups {
+                var snapshot = sessionState.snapshot
+                snapshot.presentation.pickupSources = pickups
+                sessionState.snapshot = snapshot
+            }
+            return
+        }
+    }
     func refreshFollowups(now: Date = Date()) async {
         followupGeneration += 1
         let generation = followupGeneration, version = sessionState.version, records = sessions.sessions, scopes = memoryScopes, labels = memoryLabels
@@ -2721,6 +2748,7 @@ final class AppModel: ObservableObject {
     }
 
     func memoryLabelsChanged() async {
+        continueLocations.invalidateAll()
         if let labels = try? await MemoryLabelsStore.shared.load() { memoryLabels = labels }
         await publishSessionIndex(sessions)
         memoryRevision += 1

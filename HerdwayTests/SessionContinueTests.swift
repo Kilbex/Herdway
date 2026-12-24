@@ -120,4 +120,84 @@ import MemoPierKit
         }
     }
 
+    private actor Signal {
+        private var opened = false
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        func wait() async {
+            if opened { return }
+            await withCheckedContinuation { waiters.append($0) }
+        }
+        func open() {
+            opened = true
+            let pending = waiters
+            waiters.removeAll()
+            for waiter in pending { waiter.resume() }
+        }
+    }
+
+    @MainActor @Test func lateContinuationOfferCannotOverwriteNewerSheetOrOpenDuringPrivacyOrQuit() async throws {
+        let (_, client, original) = try await WorkNoteTests().fixture()
+        let model = AppModel(preferences: Preferences(defaults: TestDefaults.make("continue-offer-race")))
+        model.terminate = {}
+        model.inventory.agents = [
+            AgentStatus(kind: .claude, homeExists: true, cliPath: "/fixture/claude", version: "2.1.0",
+                        homePath: "/fixture/.claude", dataSizeBytes: 0, lastActivity: nil),
+            AgentStatus(kind: .codex, homeExists: true, cliPath: "/fixture/codex", version: "0.160.0",
+                        homePath: "/fixture/.codex", dataSizeBytes: 0, lastActivity: nil)
+        ]
+        var sessionA = original
+        sessionA.sessionId = "session-a"
+        sessionA.resumeDirectorySource = .recorded
+        sessionA.endedAt = Date().addingTimeInterval(-10)
+        sessionA.finishedEnding = TurnEnding(kind: .finished, at: sessionA.endedAt, record: 2)
+        var sessionB = sessionA
+        sessionB.sessionId = "session-b"
+        let input = WorkNoteTests().input([sessionA, sessionB])
+        await model.continueLocations.check(sessionA, input: input, client: client, force: true)
+        await model.continueLocations.check(sessionB, input: input, client: client, force: true)
+
+        // 1. Slow offer for sessionA must not overwrite newer offer for sessionB.
+        let gateA = Signal()
+        let taskA = try #require(model.startContinuationOffer(sessionA, target: .claude) { _, _, _ in
+            await gateA.wait()
+            return (id: "work_a", root: "root_a")
+        })
+        let taskB = try #require(model.startContinuationOffer(sessionB, target: .codex) { _, _, _ in
+            (id: "work_b", root: "root_b")
+        })
+        await taskB.value
+        #expect(model.pendingContinuation?.note == "work_b")
+        #expect(model.pendingContinuation?.target == .codex)
+        await gateA.open()
+        await taskA.value
+        #expect(model.pendingContinuation?.note == "work_b")
+        #expect(model.pendingContinuation?.target == .codex)
+
+        // 2. Enabling Privacy Mode clears pendingContinuation and discards in-flight offers.
+        let gatePrivacy = Signal()
+        let taskPrivacy = try #require(model.startContinuationOffer(sessionA, target: .claude) { _, _, _ in
+            await gatePrivacy.wait()
+            return (id: "work_privacy", root: "root_a")
+        })
+        model.privacyMode = true
+        #expect(model.pendingContinuation == nil)
+        await gatePrivacy.open()
+        await taskPrivacy.value
+        #expect(model.pendingContinuation == nil)
+        model.privacyMode = false
+
+        // 3. Quitting clears pendingContinuation and discards in-flight offers.
+        model.pendingContinuation = ContinueRequest(session: sessionB, target: .codex, note: "work_b", root: "root_b")
+        let gateQuit = Signal()
+        let taskQuit = try #require(model.startContinuationOffer(sessionA, target: .claude) { _, _, _ in
+            await gateQuit.wait()
+            return (id: "work_quit", root: "root_a")
+        })
+        model.quit()
+        #expect(model.pendingContinuation == nil)
+        await gateQuit.open()
+        await taskQuit.value
+        #expect(model.pendingContinuation == nil)
+    }
+
 }

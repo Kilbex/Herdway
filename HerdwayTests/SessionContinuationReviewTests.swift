@@ -102,4 +102,23 @@ struct SessionContinuationReviewTests {
         }
         #expect(try await client.globalWorkNotesStatus()["puts"]?.number == 1)
     }
+
+    @Test @MainActor func workNotesSettingAndLabelChangesInvalidateContinueLocationsCache() async throws {
+        let (_, client, original) = try await WorkNoteTests().fixture()
+        let row = resumable(original, ended: Date().addingTimeInterval(-5))
+        let input = WorkNoteTests().input([row])
+        let model = AppModel(preferences: Preferences(defaults: TestDefaults.make("continue-cache-invalidate")))
+
+        await model.continueLocations.check(row, input: input, client: client, force: true)
+        #expect(model.continueLocations.entry(row) != nil)
+
+        model.workNotesSettingChanged(enabled: false)
+        #expect(model.continueLocations.entry(row) == nil)
+
+        await model.continueLocations.check(row, input: input, client: client, force: true)
+        #expect(model.continueLocations.entry(row) != nil)
+
+        await model.memoryLabelsChanged()
+        #expect(model.continueLocations.entry(row) == nil)
+    }
 }

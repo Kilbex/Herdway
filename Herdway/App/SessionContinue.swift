@@ -78,6 +78,11 @@ enum SessionContinue {
         pending[session.id] = nil
         cache(nil, for: session.id)
     }
+    func invalidateAll() {
+        pending.removeAll(keepingCapacity: true)
+        checked.removeAll(keepingCapacity: true)
+        entries.removeAll(keepingCapacity: true)
+    }
     private func cache(_ entry: Entry?, for id: String) {
         if checked.count >= 256, checked[id] == nil {
             entries.removeAll(keepingCapacity: true)
@@ -137,15 +142,33 @@ extension AppModel {
         await continueLocations.check(session, input: workNoteInput(), client: projectMemoryClient, force: force)
     }
     func offerContinuation(_ session: SessionRecord, target: AgentKind) {
-        guard continuationTargetInstalled(target), continueLocations.entry(session) != nil else { return }
-        Task {
-            guard let note = await WorkNoteRunner.shared.ensureNote(session, input: workNoteInput(), client: projectMemoryClient) else {
-                continueLocations.refused(session)
-                noticeRecordID = nil
-                actionNotice = "This note could not be written."
+        _ = startContinuationOffer(session, target: target)
+    }
+    @discardableResult
+    func startContinuationOffer(
+        _ session: SessionRecord,
+        target: AgentKind,
+        ensure: (@Sendable (SessionRecord, WorkNoteRunInput, ProjectMemoryClient) async -> (id: String, root: String)?)? = nil
+    ) -> Task<Void, Never>? {
+        guard !privacyMode, !quitting, continuationTargetInstalled(target), continueLocations.entry(session) != nil else { return nil }
+        continuationProposal &+= 1
+        let this = continuationProposal
+        let input = workNoteInput(), client = projectMemoryClient
+        return Task { [weak self] in
+            let note: (id: String, root: String)?
+            if let ensure {
+                note = await ensure(session, input, client)
+            } else {
+                note = await WorkNoteRunner.shared.ensureNote(session, input: input, client: client)
+            }
+            guard let self, this == self.continuationProposal, !self.privacyMode, !self.quitting else { return }
+            guard let note else {
+                self.continueLocations.refused(session)
+                self.noticeRecordID = nil
+                self.actionNotice = "This note could not be written."
                 return
             }
-            pendingContinuation = ContinueRequest(session: session, target: target, note: note.id, root: note.root)
+            self.pendingContinuation = ContinueRequest(session: session, target: target, note: note.id, root: note.root)
         }
     }
     func launchContinuation(_ request: ContinueRequest, prompt: String) async throws {
