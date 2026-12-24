@@ -450,3 +450,64 @@ struct CodexDesktopProcessTests {
         #expect(ProcessMonitor.writerLockThread("/Users/me/.codex/thread-writer-locks/.lock") == nil)
     }
 }
+
+// MARK: - (d) Shell process tree enumeration
+
+@Suite(.sandboxedWrites)
+struct ShellProcessTreeTests {
+    /// `proc_listallpids` returns a PID count, not a byte count; dividing by `MemoryLayout<pid_t>.stride`
+    /// dropped 75% of the process table, including `launchd` (PID 1) at the tail and older descendants.
+    @Test func allPIDsReadsFullProcessTableWithoutDividingByStride() {
+        let kernelCount = Int(proc_listallpids(nil, 0))
+        let pids = Shell.allPIDs()
+        #expect(kernelCount > 0)
+        #expect(pids.contains(getpid()))
+        #expect(pids.contains(1), "PID 1 sits at the tail of proc_listallpids and was dropped by the /4 truncation")
+        #expect(pids.count > kernelCount / 2, "got \(pids.count) of ~\(kernelCount) processes")
+    }
+
+    @Test func descendantPIDsFindsGrandchildAndTerminateProcessTreeStopsIt() throws {
+        let dir = TestSandbox.tempDirectory("shell-process-tree")
+        let pidFile = dir.appending(path: "grandchild.pid")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = [
+            "-c",
+            "/bin/sh -c '/bin/sleep 30 & printf \"%d\\n\" \"$!\" > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"; wait' _ \"$1\" & wait",
+            "fixture",
+            pidFile.path,
+        ]
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        try process.run()
+
+        var grandchildPID: Int32?
+        defer {
+            if let grandchildPID, grandchildPID > 1 { _ = kill(grandchildPID, SIGKILL) }
+            if process.isRunning {
+                Shell.terminateProcessTree(rootPID: process.processIdentifier, process: process, grace: 0.2)
+            }
+            process.waitUntilExit()
+        }
+
+        let waitDeadline = Date().addingTimeInterval(3)
+        while Date() < waitDeadline {
+            if let text = try? String(contentsOf: pidFile, encoding: .utf8),
+               let parsed = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)), parsed > 1 {
+                grandchildPID = parsed
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        let target = try #require(grandchildPID, "grandchild did not publish its PID in time")
+        let descendants = Shell.descendantPIDs(of: process.processIdentifier)
+        #expect(descendants.contains(target))
+        #expect(descendants.count >= 2)
+
+        Shell.terminateProcessTree(rootPID: process.processIdentifier, process: process, grace: 0.3)
+        process.waitUntilExit()
+        let exitDeadline = Date().addingTimeInterval(2)
+        while kill(target, 0) == 0 && Date() < exitDeadline { Thread.sleep(forTimeInterval: 0.02) }
+        #expect(kill(target, 0) != 0, "grandchild \(target) stayed alive after terminateProcessTree")
+    }
+}

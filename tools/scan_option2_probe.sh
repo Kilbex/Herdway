@@ -23,6 +23,7 @@ rsync -a --exclude=__pycache__ "$HERDWAY_OPTION2_SIBLINGS/MCPTare/Sources" \
   "$HERDWAY_OPTION2_SIBLINGS/MCPTare/Tests" "$HERDWAY_OPTION2_SIBLINGS/MCPTare/Package.swift" "$HERDWAY_OPTION2_WORK/MCPTare/"
 rsync -a --exclude=__pycache__ "$HERDWAY_OPTION2_SIBLINGS/QuotaPier/Sources" \
   "$HERDWAY_OPTION2_SIBLINGS/QuotaPier/Tests" "$HERDWAY_OPTION2_SIBLINGS/QuotaPier/Package.swift" "$HERDWAY_OPTION2_WORK/QuotaPier/"
+cp "$HERDWAY_OPTION2_ROOT/HerdwayTests/ScanInteractionResourceTests.swift" "$HERDWAY_OPTION2_WORK/HerdwayTests/"
 cp "$HERDWAY_OPTION2_ROOT/HerdwayTests/ScanNavigationResourceTests.swift" "$HERDWAY_OPTION2_WORK/HerdwayTests/"
 python3 - "$HERDWAY_OPTION2_WORK/project.yml" <<'PY'
 from pathlib import Path

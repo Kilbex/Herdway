@@ -72,18 +72,22 @@ enum Shell {
         for pid in remaining { _ = kill(pid, SIGKILL) }
     }
 
-    private static func descendantPIDs(of root: Int32) -> [Int32] {
-        guard root > 1 else { return [] }
-        let countBytes = proc_listallpids(nil, 0)
-        guard countBytes > 0 else { return [] }
-        let capacity = Int(countBytes) + 64
+    /// Every live PID on the host via `proc_listallpids`.
+    /// Note: `proc_listallpids` takes its buffer size in bytes but returns the number of PIDs (not bytes).
+    static func allPIDs() -> [pid_t] {
+        let estimated = proc_listallpids(nil, 0)
+        guard estimated > 0 else { return [] }
+        let capacity = Int(estimated) + 64
         var pids = [pid_t](repeating: 0, count: capacity)
-        let actualBytes = proc_listallpids(&pids, Int32(capacity * MemoryLayout<pid_t>.stride))
-        guard actualBytes > 0 else { return [] }
-        let n = Int(actualBytes) / MemoryLayout<pid_t>.stride
+        let actualCount = proc_listallpids(&pids, Int32(capacity * MemoryLayout<pid_t>.stride))
+        guard actualCount > 0 else { return [] }
+        return pids[0..<min(Int(actualCount), pids.count)].filter { $0 > 0 }
+    }
+
+    static func descendantPIDs(of root: Int32) -> [Int32] {
+        guard root > 1 else { return [] }
         var children: [Int32: [Int32]] = [:]
-        for i in 0..<min(n, pids.count) {
-            let pid = pids[i]
+        for pid in allPIDs() {
             guard pid > 1 else { continue }
             var info = proc_bsdinfo()
             let size = Int32(MemoryLayout.size(ofValue: info))

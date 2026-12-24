@@ -24,14 +24,15 @@ PREFS_HEX=$(printf '%s' '{"showMenuBarExtra":false,"showMenuBarQuota":false,"aut
 PIDS=()
 
 stop_ours() {
-  local pid cmd
+  setopt localoptions noerrexit
+  local pid cmd i
   for pid in $PIDS; do
     kill -0 "$pid" 2>/dev/null || continue
-    cmd="$(ps -o comm= -p "$pid" 2>/dev/null)"
+    cmd="$(ps -o comm= -p "$pid" 2>/dev/null)" || continue
     [[ "$cmd" == "$EXE" ]] || continue
     kill -TERM "$pid" 2>/dev/null || true
     for i in {1..50}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
-    if kill -0 "$pid" 2>/dev/null && [[ "$(ps -o comm= -p "$pid" 2>/dev/null)" == "$EXE" ]]; then
+    if kill -0 "$pid" 2>/dev/null && [[ "$(ps -o comm= -p "$pid" 2>/dev/null || true)" == "$EXE" ]]; then
       kill -KILL "$pid" 2>/dev/null || true
     fi
   done
