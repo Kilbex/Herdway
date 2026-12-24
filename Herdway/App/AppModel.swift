@@ -2935,6 +2935,7 @@ final class AppModel: ObservableObject {
         let eligible = servers.filter { !$0.requiresCheckApproval }
         let skipped = servers.count - eligible.count
         if skipped > 0 {
+            noticeRecordID = nil
             actionNotice = "Skipped \(Format.count(skipped, "server")) requiring review. Select each server in MCP to check it individually."
         }
         await bench(eligible, automatic: false)
@@ -2968,6 +2969,7 @@ final class AppModel: ObservableObject {
             } else if s.isProjectDefinition || approval != nil {
                 // A scan can revoke trust or replace a definition while the previous server runs.
                 guard !isRefreshing, revision == inventoryRevision else {
+                    noticeRecordID = nil
                     actionNotice = "Project configuration changed. Review it and run the check again."
                     continue
                 }
@@ -2979,7 +2981,10 @@ final class AppModel: ObservableObject {
             if Task.isCancelled { break }
             if result.failedStage == .policy {
                 refused.insert(s.id)
-                if !automatic { actionNotice = result.error }
+                if !automatic {
+                    noticeRecordID = nil
+                    actionNotice = result.error
+                }
                 continue
             }
             benchResults[s.id] = result

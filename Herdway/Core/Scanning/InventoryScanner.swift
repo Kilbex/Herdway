@@ -906,7 +906,7 @@ actor InventoryScanner {
         }
         if installed.contains(.claude) {
             let dotMCP = root.appending(path: ".mcp.json")
-            let mcpJson = ConfigurationScan.json(at: dotMCP).map { (path: dotMCP.path, servers: ($0["mcpServers"] as? [String: [String: Any]]) ?? [:]) }
+            let mcpJson = ConfigurationScan.json(at: dotMCP, strict: true).map { (path: dotMCP.path, servers: ($0["mcpServers"] as? [String: [String: Any]]) ?? [:]) }
             inv.mcpServers += MCPScanner.claudeProjectServers(project: root.path, entry: claude.projectEntry(root.path) ?? [:], stateFile: claude.stateFile.path,
                                                               settings: claude.userSettingsFiles.map(\.dict), mcpJson: mcpJson)
         }
@@ -963,7 +963,7 @@ actor InventoryScanner {
                     inv.hooks += HookScanner.parseClaudeStyle(hooks, source: .init(file: f.path, agent: .claude, scope: .project, projectPath: path, pluginId: nil), enabledOverride: !claude.disablesAllHooks(project: path))
                 }
             }
-            let mcpJson = exists(".mcp.json").flatMap { u in ConfigurationScan.json(at: u).map { (path: u.path, servers: ($0["mcpServers"] as? [String: [String: Any]]) ?? [:]) } }
+            let mcpJson = exists(".mcp.json").flatMap { u in ConfigurationScan.json(at: u, strict: true).map { (path: u.path, servers: ($0["mcpServers"] as? [String: [String: Any]]) ?? [:]) } }
             inv.mcpServers += MCPScanner.claudeProjectServers(project: path, entry: claude.projectEntry(path) ?? [:], stateFile: claude.stateFile.path,
                                                               settings: claude.userSettingsFiles.map(\.dict), repoSettings: projectSettings.map(\.dict),
                                                               trusted: claude.folderIsTrusted(path), mcpJson: mcpJson)

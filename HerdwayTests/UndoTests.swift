@@ -886,3 +886,53 @@ struct RoundFourReviewFixTests {
         return (record(recorder.recorded), file.path, original)
     }
 }
+
+@MainActor
+@Suite(.sandboxedWrites)
+struct ActionNoticeUndoClearingTests {
+    @Test func settingActionNoticeClearsPreviousUndoRecordID() {
+        let model = AppModel(preferences: Preferences(defaults: TestDefaults.make("notice-undo-clear")))
+        model.actionNotice = "Disabled server"
+        model.noticeRecordID = "earlier-fix"
+        #expect(model.noticeRecordID == "earlier-fix")
+        model.actionNotice = "Unrelated notice"
+        #expect(model.noticeRecordID == nil)
+    }
+
+    @Test func mcpBenchNoticesClearPreviousUndoRecordID() async {
+        let model = AppModel(preferences: Preferences(defaults: TestDefaults.make("mcp-bench-notice-clear")))
+        let approvalServer = MCPScanner.record(
+            name: "project-review", fields: MCPFields(json: ["command": "/usr/bin/true"]),
+            agent: .claude, scope: .project, projectPath: "/tmp/proj", pluginId: nil,
+            sourceFile: "/tmp/proj/.mcp.json", enabled: true, enabledReason: nil
+        )
+        #expect(approvalServer.requiresCheckApproval)
+        model.actionNotice = "Disabled skill"
+        model.noticeRecordID = "earlier-fix-1"
+        await model.bench([approvalServer])
+        #expect(model.actionNotice?.contains("requiring review") == true)
+        #expect(model.noticeRecordID == nil)
+
+        let userServer = MCPScanner.record(
+            name: "user-policy", fields: MCPFields(json: ["command": "/usr/bin/true"]),
+            agent: .claude, scope: .user, projectPath: nil, pluginId: nil,
+            sourceFile: "/tmp/.claude.json", enabled: true, enabledReason: nil
+        )
+        #expect(!userServer.requiresCheckApproval)
+        model.benchRunner = { server, _, _ in
+            var result = MCPBenchResult(
+                serverId: server.id, date: Date(), ok: false, error: "Policy refused",
+                initializeMs: 0, toolsListMs: 0, totalMs: 0, toolCount: 0, resourceCount: 0, promptCount: 0,
+                schemaBytes: 0, schemaTokensEstimate: 0, serverName: nil, serverVersion: nil, protocolVersion: nil,
+                tools: [], stderrTail: "", resolvedCommand: nil, configFingerprint: nil
+            )
+            result.failedStage = .policy
+            return result
+        }
+        model.actionNotice = "Disabled skill"
+        model.noticeRecordID = "earlier-fix-2"
+        await model.bench([userServer])
+        #expect(model.actionNotice == "Policy refused")
+        #expect(model.noticeRecordID == nil)
+    }
+}

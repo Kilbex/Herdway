@@ -192,6 +192,70 @@ struct OneBrokenMCPFileTests {
         // A guard, which passed before the fix too: a server of the broken file itself is unknown.
         #expect(resolved.first { $0.server.name == "docs" }?.state.availability == .unknown)
     }
+
+    /// Claude Code parses `.mcp.json` strictly (`JSON.parse`), so comments or trailing commas skip the file.
+    /// `InventoryScanner` previously parsed `.mcp.json` leniently, leaking ghost enabled servers that overrode
+    /// working user-scope servers of the same name in `CapabilityResolver.mcp`.
+    @Test func commentedOrTrailingCommaMCPJsonIsSkippedAndDoesNotOverrideUserServer() throws {
+        let root = TestSandbox.tempDirectory("strict-mcp-json")
+        let home = root.appending(path: "home")
+        let project = root.appending(path: "app")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let projectMCP = project.appending(path: ".mcp.json")
+        let homeMCP = home.appending(path: ".mcp.json")
+        let state: [String: Any] = [
+            "mcpServers": ["github": ["command": "/usr/bin/true"]],
+            "projects": [
+                project.path: ["hasTrustDialogAccepted": true, "enableAllProjectMcpServers": true],
+                home.path: ["hasTrustDialogAccepted": true, "enableAllProjectMcpServers": true],
+            ],
+        ]
+        let claude = ClaudeConfig(home: home.appending(path: ".claude"),
+                                  userSettingsPath: home.appending(path: ".claude/settings.json").path,
+                                  userSettings: [:], state: state)
+        let codex = CodexConfig(home: home.appending(path: ".codex"),
+                                configPath: home.appending(path: ".codex/config.toml").path, text: "")
+
+        for invalid in [
+            "// comment\n{\"mcpServers\":{\"github\":{\"command\":\"/usr/bin/true\"}}}",
+            "{\"mcpServers\":{\"github\":{\"command\":\"/usr/bin/true\"},}}",
+        ] {
+            try invalid.write(to: projectMCP, atomically: true, encoding: .utf8)
+            var inv = Inventory()
+            InventoryScanner().scanProject(project.path, inv: &inv, installed: [.claude], claude: claude, codex: codex,
+                                           addLocation: { _, _, _, _, _ in }, home: home)
+            #expect(inv.mcpServers.isEmpty, "invalid project .mcp.json must not emit servers: \(invalid)")
+
+            inv.mcpServers += MCPScanner.fromJSONMap(["github": ["command": "/usr/bin/true"]], agent: .claude,
+                                                     scope: .user, projectPath: nil, pluginId: nil, sourceFile: claude.stateFile.path)
+            let layer = CapabilityPolicyScanner.read(agent: .claude, file: projectMCP.path, project: project.path, strict: true)
+            #expect(layer.issue != nil)
+            inv.capabilityPolicies = [layer]
+            let resolved = CapabilityResolver.mcp(in: inv, agent: .claude, project: project.path)
+            #expect(resolved.count == 1)
+            #expect(resolved.first?.server.scope == .user)
+            #expect(resolved.first?.state.availability == .available)
+
+            try invalid.write(to: homeMCP, atomically: true, encoding: .utf8)
+            var homeInv = Inventory()
+            InventoryScanner().scanProject(home.path, inv: &homeInv, installed: [.claude], claude: claude, codex: codex,
+                                           addLocation: { _, _, _, _, _ in }, home: home)
+            #expect(homeInv.mcpServers.isEmpty, "invalid home .mcp.json must not emit servers: \(invalid)")
+        }
+
+        let valid = #"{"mcpServers":{"github":{"command":"/usr/bin/true"}}}"#
+        try valid.write(to: projectMCP, atomically: true, encoding: .utf8)
+        try valid.write(to: homeMCP, atomically: true, encoding: .utf8)
+        var validProjectInv = Inventory()
+        InventoryScanner().scanProject(project.path, inv: &validProjectInv, installed: [.claude], claude: claude, codex: codex,
+                                       addLocation: { _, _, _, _, _ in }, home: home)
+        #expect(validProjectInv.mcpServers.map(\.name) == ["github"])
+        var validHomeInv = Inventory()
+        InventoryScanner().scanProject(home.path, inv: &validHomeInv, installed: [.claude], claude: claude, codex: codex,
+                                       addLocation: { _, _, _, _, _ in }, home: home)
+        #expect(validHomeInv.mcpServers.map(\.name) == ["github"])
+    }
 }
 
 // MARK: - A hook's command line beside its script

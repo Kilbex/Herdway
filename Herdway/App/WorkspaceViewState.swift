@@ -38,7 +38,12 @@ final class WorkspaceViewState {
     var isPreparingScan = false
     var pendingRefresh: RefreshReason?
     var completedPhases: Set<ScanPhase> = []
-    var actionNotice: String? { didSet { noticeSerial &+= 1 } }
+    var actionNotice: String? {
+        didSet {
+            noticeSerial &+= 1
+            noticeRecordID = nil
+        }
+    }
     private(set) var noticeSerial = 0
     var noticeRecordID: String?
 }
