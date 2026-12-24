@@ -32,7 +32,7 @@ xcodebuild -project Herdway.xcodeproj -scheme Herdway -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath "$HERDWAY_QUALIFY_OUTPUT/DerivedData" \
   build -quiet HERDWAY_CODE_SIGN_IDENTITY=- CURRENT_PROJECT_VERSION="$HERDWAY_QUALIFY_BUILD" \
   HERDWAY_SOURCE_REVISION="$HERDWAY_QUALIFY_REVISION" \
-  "OTHER_SWIFT_FLAGS=\$(inherited) -file-prefix-map $HERDWAY_QUALIFY_WORKSPACE=/HerdwayRelease -debug-prefix-map $HERDWAY_QUALIFY_WORKSPACE=/HerdwayRelease" \
+  "OTHER_SWIFT_FLAGS=\$(inherited) -file-prefix-map \"$HERDWAY_QUALIFY_WORKSPACE=/HerdwayRelease\" -debug-prefix-map \"$HERDWAY_QUALIFY_WORKSPACE=/HerdwayRelease\"" \
   > "$HERDWAY_QUALIFY_OUTPUT/release-build.log" 2>&1
 HERDWAY_QUALIFY_APP="$HERDWAY_QUALIFY_OUTPUT/DerivedData/Build/Products/Release/Herdway.app"
 bash tools/seal_memory_preview.sh "$HERDWAY_QUALIFY_APP" "$HERDWAY_QUALIFY_OUTPUT/DerivedData/HerdwayBuildInputs.json"

@@ -257,6 +257,194 @@ exit 0
             ["Herdway-2.3.0-build17.dSYM.zip"],
         )
 
+    def test_make_dmg_quotes_workspace_paths_with_spaces_in_other_swift_flags(self):
+        spaced_ws = Path(self.temp.name) / "My Projects"
+        spaced_root = spaced_ws / "Herdway"
+        shutil.copytree(self.root / "tools", spaced_root / "tools")
+        shutil.copy2(self.root / "project.yml", spaced_root / "project.yml")
+        shutil.copy2(self.root / "LICENSE", spaced_root / "LICENSE")
+        shutil.copy2(self.root / "NOTICE", spaced_root / "NOTICE")
+        shutil.copytree(self.root / "Herdway", spaced_root / "Herdway")
+        for sibling in ("MemoPier", "MCPTare", "QuotaPier"):
+            (spaced_ws / sibling).mkdir(parents=True)
+            (spaced_ws / sibling / "Package.swift").write_text("// fixture\n")
+        (spaced_ws / "MemoPier/tools").mkdir()
+        (spaced_ws / "MemoPier/tools/prepare-build.py").write_text("import sys\nsys.exit(0)\n")
+
+        args_file = self.root / "make-dmg-xcodebuild-args.txt"
+        self.mock("xcodebuild", '#!/bin/zsh\nprintf \'%s\\n\' "$@" > "$MOCK_XCODEBUILD_ARGS"\nexit 0\n')
+        dist_dir = self.root / "spaced-dist"
+        dist_dir.mkdir()
+        env = dict(
+            self.env,
+            SKIP_BUILD="0",
+            HERDWAY_RELEASE="0",
+            HERDWAY_STRICT_SOURCE="0",
+            HERDWAY_CODE_SIGN_IDENTITY="-",
+            HERDWAY_DIST=str(dist_dir),
+            MOCK_XCODEBUILD_ARGS=str(args_file),
+        )
+        result = subprocess.run(
+            ["/bin/zsh", str(spaced_root / "tools/make_dmg.sh")],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        args = args_file.read_text().splitlines()
+        swift_flags = next(a for a in args if a.startswith("OTHER_SWIFT_FLAGS="))
+        expected_ws = subprocess.check_output(
+            ["/bin/zsh", "-c", 'ROOT="$(cd "$1" && pwd)"; print -r -- "${ROOT:h}"', "x", str(spaced_root)],
+            text=True,
+        ).strip()
+        self.assertIn(" ", expected_ws)
+        self.assertIn(f'-file-prefix-map "{expected_ws}=/HerdwayRelease"', swift_flags)
+        self.assertIn(f'-debug-prefix-map "{expected_ws}=/HerdwayRelease"', swift_flags)
+
+    def test_make_dmg_skip_build_rejects_signing_identity_mismatch_in_preview_mode(self):
+        dev_id = "Developer ID Application: Fixture"
+        other_dev_id = "Developer ID Application: Other"
+
+        def run_make_dmg(app_authority, keychain_id, requested_id):
+            for item in self.dist.iterdir():
+                if item.is_dir() and not item.is_symlink():
+                    shutil.rmtree(item)
+                else:
+                    item.unlink()
+            if keychain_id:
+                self.mock("security", f"#!/bin/zsh\nprint -r -- '  1) FIXTURE \"{keychain_id}\"'\n")
+            else:
+                self.mock("security", "#!/bin/zsh\nexit 0\n")
+            if app_authority:
+                self.mock(
+                    "codesign",
+                    f"#!/bin/zsh\nif [[ \"$1\" == -dvv ]]; then\n  print -u2 'Authority={app_authority}'\n  exit 0\nfi\nexit 0\n",
+                )
+            else:
+                self.mock(
+                    "codesign",
+                    "#!/bin/zsh\nif [[ \"$1\" == -dvv ]]; then\n  print -u2 'Signature=adhoc'\n  exit 0\nfi\nexit 0\n",
+                )
+            env = dict(
+                self.env,
+                SKIP_BUILD="1",
+                HERDWAY_RELEASE="0",
+                HERDWAY_STRICT_SOURCE="0",
+                HERDWAY_CODE_SIGN_IDENTITY=requested_id,
+            )
+            return subprocess.run(
+                ["/bin/zsh", str(self.tools / "make_dmg.sh")],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+
+        # Cached Developer ID app + explicit ad-hoc request -> must fail.
+        res = run_make_dmg(dev_id, dev_id, "-")
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("without SKIP_BUILD", res.stderr)
+        self.assertEqual(list(self.dist.glob("*.dmg")), [])
+
+        # Cached ad-hoc app + explicit Developer ID request -> must fail.
+        res = run_make_dmg("", dev_id, dev_id)
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("without SKIP_BUILD", res.stderr)
+        self.assertEqual(list(self.dist.glob("*.dmg")), [])
+
+        # Cached ad-hoc app + auto-detected keychain Developer ID -> must fail.
+        res = run_make_dmg("", dev_id, "")
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("without SKIP_BUILD", res.stderr)
+        self.assertEqual(list(self.dist.glob("*.dmg")), [])
+
+        # Cached app signed by another Developer ID -> must fail.
+        res = run_make_dmg(other_dev_id, dev_id, dev_id)
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("without SKIP_BUILD", res.stderr)
+        self.assertEqual(list(self.dist.glob("*.dmg")), [])
+
+        # Cached ad-hoc app + explicit ad-hoc request even with Developer ID in keychain -> succeeds.
+        res = run_make_dmg("", dev_id, "-")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(len(list(self.dist.glob("*.dmg"))), 1)
+
+    def test_preserves_notary_receipts_on_notarization_failure(self):
+        dev_id = "Developer ID Application: Fixture"
+        feed_url = "https://example.org/herdway-update.json"
+        plist_path = self.app / "Contents/Info.plist"
+        info = plistlib.loads(plist_path.read_bytes())
+        info["HerdwayUpdateFeedURL"] = feed_url
+        plist_path.write_bytes(plistlib.dumps(info))
+
+        self.mock("security", f"#!/bin/zsh\nprint -r -- '  1) FIXTURE \"{dev_id}\"'\n")
+        self.mock(
+            "codesign",
+            f"#!/bin/zsh\nif [[ \"$1\" == -dvv ]]; then\n  print -u2 'Authority={dev_id}'\n  exit 0\nfi\nexit 0\n",
+        )
+        self.mock(
+            "spctl",
+            "#!/bin/zsh\n"
+            "[[ \"$1\" != --status ]] || { print 'assessments enabled'; exit 0; }\n"
+            "print -u2 'source=Notarized Developer ID'\n",
+        )
+        self.mock(
+            "xcrun",
+            "#!/bin/zsh\n"
+            "case \"$1\" in\n"
+            "  --find) print /fixture/tool;;\n"
+            "  notarytool)\n"
+            "    if [[ ${MOCK_NOTARY_FAIL:-} == app && \"$3\" == */notary-app.zip ]]; then\n"
+            "      print -r -- '{\"status\":\"Rejected\",\"id\":\"app-req-1\"}'\n"
+            "      print -u2 'app notary failure detail'\n"
+            "      exit 1\n"
+            "    elif [[ ${MOCK_NOTARY_FAIL:-} == dmg && \"$3\" == *.dmg ]]; then\n"
+            "      print -r -- '{\"status\":\"Invalid\",\"id\":\"dmg-req-2\"}'\n"
+            "      print -u2 'dmg notary failure detail'\n"
+            "      exit 0\n"
+            "    else\n"
+            "      print -r -- '{\"status\":\"Accepted\"}'\n"
+            "    fi;;\n"
+            "esac\n"
+            "exit 0\n",
+        )
+        base_overrides = {
+            "HERDWAY_RELEASE": "1",
+            "HERDWAY_CODE_SIGN_IDENTITY": dev_id,
+            "HERDWAY_NOTARY_PROFILE": "fixture-profile",
+            "HERDWAY_UPDATE_FEED_URL": feed_url,
+            "HERDWAY_UPDATE_DMG_BASE_URL": "https://example.org/downloads",
+        }
+
+        # App notarization failure preserves app notary receipt + stderr in $DIST and cleans staging dir.
+        res = self.run_packager(
+            ["--tag", "v2.3.0", "--out-dir", str(self.out_dir), "--symbols-dir", str(self.symbols_dir)],
+            {**base_overrides, "MOCK_NOTARY_FAIL": "app"},
+        )
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertFalse(self.out_dir.exists())
+        self.assertEqual(list(self.dist.glob(".herdway-*")), [])
+        app_receipt = self.dist / "Herdway-2.3.0-build17.app-notary.json"
+        app_stderr = self.dist / "Herdway-2.3.0-build17.app-notary.json.stderr"
+        self.assertTrue(app_receipt.is_file(), res.stderr)
+        self.assertEqual(json.loads(app_receipt.read_text()), {"status": "Rejected", "id": "app-req-1"})
+        self.assertIn("app notary failure detail", app_stderr.read_text())
+        self.assertIn(f"preserved notary receipt at {app_receipt}", res.stderr)
+
+        # DMG notarization failure preserves dmg notary receipt in $DIST and cleans staging dir.
+        for f in self.dist.glob("*-notary.json*"):
+            f.unlink()
+        res = self.run_packager(
+            ["--tag", "v2.3.0", "--out-dir", str(self.out_dir), "--symbols-dir", str(self.symbols_dir)],
+            {**base_overrides, "MOCK_NOTARY_FAIL": "dmg"},
+        )
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertFalse(self.out_dir.exists())
+        self.assertEqual(list(self.dist.glob(".herdway-*")), [])
+        dmg_receipt = self.dist / "Herdway-2.3.0-build17.dmg-notary.json"
+        self.assertTrue(dmg_receipt.is_file(), res.stderr)
+        self.assertEqual(json.loads(dmg_receipt.read_text()), {"status": "Invalid", "id": "dmg-req-2"})
+        self.assertIn(f"preserved notary receipt at {dmg_receipt}", res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

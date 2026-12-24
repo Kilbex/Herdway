@@ -218,6 +218,20 @@ class MemoryReleaseTests(unittest.TestCase):
         (self.root / 'project.yml').write_text('different build inputs')
         with self.assertRaisesRegex(ValueError, 'source identity'): mr.audit(self.app)
 
+    def test_audit_ignores_ancestor_agents_and_pycache_directories(self):
+        mr.seal(self.app)
+        for ancestor in ('.agents', '__pycache__'):
+            with self.subTest(ancestor=ancestor):
+                nested = self.root / 'build' / ancestor / 'Herdway.app'
+                shutil.copytree(self.app, nested)
+                self.assertFalse(mr.audit(nested)['memopier']['sourceDirty'])
+                # Real debris inside the bundle itself must still be rejected.
+                debris = nested / 'Contents/Resources' / ancestor / 'debris.txt'
+                debris.parent.mkdir(parents=True, exist_ok=True)
+                debris.write_text('development debris')
+                with self.assertRaisesRegex(ValueError, 'Development debris in bundle'):
+                    mr.audit(nested)
+
     def test_compatibility_checks_helper_architectures_and_minimum(self):
         script = Path(__file__).with_name('compatibility_check.sh')
         plist = dict(CFBundleExecutable='Herdway', LSMinimumSystemVersion='14.5')

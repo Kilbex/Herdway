@@ -88,10 +88,12 @@ CHANGES="$(git -C "$ROOT" status --porcelain --untracked-files=all)" || {
 }
 
 STAGE=""
+WORK_DIST=""
 MOUNT=""
 MOUNTED=0
 cleanup() {
-  local result=$?
+  local result=$? receipt preserve_failed=0
+  local -a receipts=()
   trap '' INT TERM HUP
   setopt localoptions noerrexit
   if [[ "$MOUNTED" == 1 ]]; then
@@ -99,7 +101,23 @@ cleanup() {
       || print -u2 "the verification image is still attached at $MOUNT; detach it with: hdiutil detach -force \"$MOUNT\""
   fi
   [[ -z "$MOUNT" ]] || rmdir "$MOUNT" 2>/dev/null || true
-  [[ -z "$STAGE" ]] || rm -rf "$STAGE"
+  if [[ "$result" != 0 && -n "$WORK_DIST" && -d "$WORK_DIST" ]]; then
+    receipts=("$WORK_DIST"/*-notary.json*(N))
+    if (( ${#receipts} > 0 )); then
+      mkdir -p "$DIST"
+      for receipt in "${receipts[@]}"; do
+        if cp -f "$receipt" "$DIST/${receipt:t}"; then
+          print -u2 "preserved notary receipt at $DIST/${receipt:t}"
+        else
+          preserve_failed=1
+          print -u2 "could not copy notary receipt $receipt; retaining $WORK_DIST"
+        fi
+      done
+    fi
+  fi
+  if [[ "$preserve_failed" == 0 ]]; then
+    [[ -z "$STAGE" ]] || rm -rf "$STAGE"
+  fi
   return "$result"
 }
 trap cleanup EXIT

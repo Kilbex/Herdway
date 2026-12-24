@@ -130,17 +130,18 @@ def audit(app, release=False):
     if len(ROOT.parts) >= 3 and ROOT.parts[:2] == ('/', 'Volumes'):
         markers.append(f'/Volumes/{ROOT.parts[2]}/')
     for file in app.rglob('*'):
+        rel = file.relative_to(app)
         if file.is_symlink() and not file.resolve().is_relative_to(app.resolve()):
-            raise ValueError('Bundle link escapes the application: ' + str(file.relative_to(app)))
-        if ('__pycache__' in file.parts or '.agents' in file.parts or file.name in ('.DS_Store', 'SKILL.md')
-                or file.suffix in ('.pyc', '.pyo')):
-            raise ValueError('Development debris in bundle: ' + str(file.relative_to(app)))
+            raise ValueError('Bundle link escapes the application: ' + str(rel))
+        if ('__pycache__' in rel.parts or '.agents' in rel.parts or rel.name in ('.DS_Store', 'SKILL.md')
+                or rel.suffix in ('.pyc', '.pyo')):
+            raise ValueError('Development debris in bundle: ' + str(rel))
         if file.is_file():
             raw = file.read_bytes()
             # Check every bundled file, including binary resources and UTF-16 strings.
             for encoding in ('utf-8', 'utf-16-le', 'utf-16-be'):
                 if any(marker.encode(encoding) in raw for marker in markers):
-                    raise ValueError('Absolute home-directory or local checkout path in bundle: ' + str(file.relative_to(app)))
+                    raise ValueError('Absolute home-directory or local checkout path in bundle: ' + str(rel))
     result = subprocess.check_output([str(app.resolve() / 'Contents/MacOS/memopier'), '--version'], text=True)
     if 'source=' + build['memopier']['sourceHash'] not in result:
         raise ValueError('Embedded helper differs from the engine build metadata.')

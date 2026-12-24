@@ -47,13 +47,10 @@ herdway_pinned_identity() {
   sed -n 's/^[[:space:]]*HERDWAY_CODE_SIGN_IDENTITY[[:space:]]*=[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p' "$HERDWAY_SIGNING_PIN" | tail -1
 }
 
-# Echoes the identity to sign with, or nothing. $1 is "local" (default) or "distribution".
-herdway_signing_identity() {
-  local scope="${1:-local}" list devid appledev pinned
-  if [[ "$scope" == "local" ]]; then
-    pinned="$(herdway_pinned_identity)"
-    if [[ -n "$pinned" ]]; then print -r -- "$pinned"; return 0; fi
-  fi
+# Echoes the best valid code-signing identity in the keychain, ignoring any pinned identity.
+# $1 is "local" (default) or "distribution".
+herdway_keychain_identity() {
+  local scope="${1:-local}" list devid appledev
   list="$(security find-identity -v -p codesigning 2>/dev/null)" || return 0
   devid="$(print -r -- "$list" | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
   if [[ -n "$devid" ]]; then print -r -- "$devid"; return 0; fi
@@ -61,6 +58,16 @@ herdway_signing_identity() {
   appledev="$(print -r -- "$list" | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -1)"
   [[ -n "$appledev" ]] && print -r -- "$appledev"
   return 0
+}
+
+# Echoes the identity to sign with, or nothing. $1 is "local" (default) or "distribution".
+herdway_signing_identity() {
+  local scope="${1:-local}" pinned
+  if [[ "$scope" == "local" ]]; then
+    pinned="$(herdway_pinned_identity)"
+    if [[ -n "$pinned" ]]; then print -r -- "$pinned"; return 0; fi
+  fi
+  herdway_keychain_identity "$scope"
 }
 
 # True when the keychain holds a valid code-signing identity with exactly this name.
@@ -128,7 +135,7 @@ herdway_report_identity() {
 if [[ "${ZSH_EVAL_CONTEXT:-}" == "toplevel" ]]; then
   case "${1:-}" in
     pin)
-      identity="${2:-$(herdway_signing_identity local)}"
+      identity="${2:-$(herdway_keychain_identity local)}"
       if [[ -z "$identity" ]]; then
         print -r -- "No code-signing certificate in the keychain; builds stay ad-hoc and macOS asks after each one." >&2
         exit 1

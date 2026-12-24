@@ -290,5 +290,126 @@ sys.exit(0)
         self.assertFalse(lock.is_symlink(), 'EXIT trap must release install lock on SIGTERM')
         self.assertEqual(list(self.target.parent.glob('.herdway-install-*')), [], 'EXIT trap must remove staged copy on SIGTERM')
 
+    def test_signing_pin_ignores_stale_pinned_identity_and_uses_keychain(self):
+        pin_file = self.root / 'Config/Signing.local.xcconfig'
+        pin_file.parent.mkdir(parents=True, exist_ok=True)
+        pin_file.write_text('HERDWAY_CODE_SIGN_IDENTITY = Apple Development: Expired (OLD123)\n')
+
+        sec_bin = self.root / 'sec-bin'
+        sec_bin.mkdir()
+        security = sec_bin / 'security'
+        security.write_text(
+            '#!/bin/zsh\n'
+            'print -r -- \'  1) ABCDEF "Apple Development: Renewed (NEW456)"\'\n'
+            'print -r -- \'     1 valid identities found\'\n'
+        )
+        security.chmod(0o755)
+        env = dict(self.env, PATH=f'{sec_bin}:{self.env["PATH"]}')
+
+        result = subprocess.run(['zsh', str(self.root / 'tools/signing.sh'), 'pin'],
+                                env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Pinned: Apple Development: Renewed (NEW456)', result.stdout)
+        self.assertIn('HERDWAY_CODE_SIGN_IDENTITY = Apple Development: Renewed (NEW456)', pin_file.read_text())
+
+        # With a stale pin and an empty keychain, pin reports no certificate rather than blaming the stale pin.
+        pin_file.write_text('HERDWAY_CODE_SIGN_IDENTITY = Apple Development: Expired (OLD123)\n')
+        security.write_text('#!/bin/zsh\nprint -r -- \'     0 valid identities found\'\n')
+        empty_result = subprocess.run(['zsh', str(self.root / 'tools/signing.sh'), 'pin'],
+                                      env=env, text=True, capture_output=True)
+        self.assertNotEqual(empty_result.returncode, 0)
+        self.assertIn('No code-signing certificate in the keychain', empty_result.stderr)
+
+    def test_install_validates_pinned_identity_in_keychain_before_building(self):
+        pin_file = self.root / 'Config/Signing.local.xcconfig'
+        pin_file.parent.mkdir(parents=True, exist_ok=True)
+        pin_file.write_text('HERDWAY_CODE_SIGN_IDENTITY = Apple Development: Missing (OLD123)\n')
+
+        extra_bin = self.root / 'extra-bin'
+        extra_bin.mkdir()
+        security = extra_bin / 'security'
+        security.write_text('#!/bin/zsh\nprint -r -- \'     0 valid identities found\'\n')
+        security.chmod(0o755)
+        xcodebuild_marker = self.root / 'xcodebuild-ran'
+        xcodebuild = extra_bin / 'xcodebuild'
+        xcodebuild.write_text(f'#!/bin/zsh\ntouch "{xcodebuild_marker}"\nexit 0\n')
+        xcodebuild.chmod(0o755)
+
+        result = self.run_install(
+            PATH=f'{extra_bin}:{self.env["PATH"]}',
+            SKIP_BUILD='0',
+            HERDWAY_CODE_SIGN_IDENTITY='',
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('not a valid code-signing identity in the keychain', result.stderr)
+        self.assertIn('tools/signing.sh pin', result.stderr)
+        self.assertFalse(xcodebuild_marker.exists(), 'install.sh must fail before invoking xcodebuild')
+        self.assertFalse((self.root / 'build/.herdway-install.lock').is_symlink(), 'install lock must be released')
+
+    def test_install_quotes_workspace_paths_with_spaces_in_other_swift_flags(self):
+        spaced_ws = self.root / 'My Projects'
+        herdway = spaced_ws / 'Herdway'
+        (herdway / 'tools').mkdir(parents=True)
+        for name in ('install.sh', 'signing.sh', 'revision.sh', 'update_feed.sh', 'launch_instance.swift'):
+            shutil.copy2(ROOT / 'tools' / name, herdway / 'tools' / name)
+        shutil.copy2(ROOT / 'project.yml', herdway / 'project.yml')
+        (herdway / 'Herdway').mkdir()
+        shutil.copy2(ROOT / 'Herdway/Herdway.entitlements', herdway / 'Herdway/Herdway.entitlements')
+        (herdway / 'tools/memory_release.py').write_text('import sys\nsys.exit(0)\n')
+        for sibling in ('MemoPier', 'MCPTare', 'QuotaPier'):
+            (spaced_ws / sibling).mkdir(parents=True)
+            (spaced_ws / sibling / 'Package.swift').write_text('// fixture\n')
+        (spaced_ws / 'MemoPier/tools').mkdir()
+        (spaced_ws / 'MemoPier/tools/prepare-build.py').write_text('import sys\nsys.exit(0)\n')
+
+        derived = herdway / 'build/DerivedData'
+        app = derived / 'Build/Products/Release/Herdway.app'
+        (app / 'Contents/MacOS').mkdir(parents=True)
+        (app / 'Contents/MacOS/Herdway').touch()
+        (app / 'Contents/MacOS/memopier').touch()
+        (app / 'Contents/Resources/MemoPier_MemoPierKit.bundle').mkdir(parents=True)
+        (app / 'marker').write_text('new')
+        with (app / 'Contents/Info.plist').open('wb') as file:
+            plistlib.dump({'CFBundleIdentifier': 'com.github.Kilbex.herdway', 'CFBundleVersion': '1',
+                           'CFBundleShortVersionString': '1.0'}, file)
+
+        extra_bin = self.root / 'spaced-bin'
+        extra_bin.mkdir()
+        args_file = self.root / 'xcodebuild-args.txt'
+        xcodebuild = extra_bin / 'xcodebuild'
+        xcodebuild.write_text('#!/bin/zsh\nprintf \'%s\\n\' "$@" > "$MOCK_XCODEBUILD_ARGS"\nexit 0\n')
+        xcodebuild.chmod(0o755)
+        for tool_name, body in (
+            ('xcrun', '#!/bin/zsh\nexit 0\n'),
+            ('security', '#!/bin/zsh\nexit 0\n'),
+            ('git', '#!/bin/zsh\ncase "$*" in *"rev-list"*) print 1;; *"rev-parse"*) print abc1234;; esac\nexit 0\n'),
+        ):
+            p = extra_bin / tool_name
+            p.write_text(body)
+            p.chmod(0o755)
+
+        install_dir = self.root / 'SpacedApplications'
+        install_dir.mkdir()
+        env = dict(
+            self.env,
+            PATH=f'{extra_bin}:{self.env["PATH"]}',
+            SKIP_BUILD='0',
+            HERDWAY_CODE_SIGN_IDENTITY='-',
+            HERDWAY_DERIVED_DATA=str(derived),
+            HERDWAY_INSTALL_DIR=str(install_dir),
+            MOCK_XCODEBUILD_ARGS=str(args_file),
+        )
+        result = subprocess.run(['zsh', str(herdway / 'tools/install.sh')], env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        args = args_file.read_text().splitlines()
+        swift_flags = next(a for a in args if a.startswith('OTHER_SWIFT_FLAGS='))
+        expected_ws = subprocess.check_output(
+            ['/bin/zsh', '-c', 'ROOT="$(cd "$1" && pwd)"; print -r -- "${ROOT:h}"', 'x', str(herdway)],
+            text=True,
+        ).strip()
+        self.assertIn(' ', expected_ws)
+        self.assertIn(f'-file-prefix-map "{expected_ws}=/HerdwayRelease"', swift_flags)
+        self.assertIn(f'-debug-prefix-map "{expected_ws}=/HerdwayRelease"', swift_flags)
+
 if __name__ == '__main__':
     unittest.main()

@@ -73,8 +73,15 @@ if [[ -n "$IDENTITY" ]]; then
   echo "==> Signing identity: $IDENTITY"
   # Pinned before the build rather than after it: the copy installed here and every other build on this Mac
   # have to carry the same identity, or answering one of them un-answers the others.
+  if ! herdway_identity_in_keychain "$IDENTITY"; then
+    print -u2 "\"$IDENTITY\" is not a valid code-signing identity in the keychain"
+    if [[ "$(herdway_pinned_identity)" == "$IDENTITY" ]]; then
+      print -u2 "    refresh the stale pin with: tools/signing.sh pin (or delete $HERDWAY_SIGNING_PIN to build ad-hoc)"
+    fi
+    exit 1
+  fi
   if [[ "$(herdway_pinned_identity)" != "$IDENTITY" ]]; then
-    herdway_pin_identity "$IDENTITY"
+    herdway_pin_identity "$IDENTITY" || exit 1
     echo "    pinned in Config/Signing.local.xcconfig, so Xcode, xcodebuild and the test host sign with it too"
   fi
 else
@@ -109,7 +116,7 @@ if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
     HERDWAY_CODE_SIGN_IDENTITY="${IDENTITY:--}" \
     CURRENT_PROJECT_VERSION="$BUILD_NUMBER" HERDWAY_SOURCE_REVISION="$REVISION" \
     HERDWAY_UPDATE_FEED_URL="$FEED_URL_IN" \
-    "OTHER_SWIFT_FLAGS=\$(inherited) -file-prefix-map $WORKSPACE_ROOT=/HerdwayRelease -debug-prefix-map $WORKSPACE_ROOT=/HerdwayRelease"
+    "OTHER_SWIFT_FLAGS=\$(inherited) -file-prefix-map \"$WORKSPACE_ROOT=/HerdwayRelease\" -debug-prefix-map \"$WORKSPACE_ROOT=/HerdwayRelease\""
   [[ -d "$APP" ]] || { echo "no app at $APP" >&2; exit 1; }
   # Part of the build, not of the installation: SKIP_BUILD installs a bundle that is already
   # built, sealed and signed, exactly as it is, and must not strip or re-sign it.

@@ -111,6 +111,8 @@ if [[ -n "$IDENTITY_IN" ]]; then
   [[ "$IDENTITY_IN" == 'Developer ID Application: '* ]] || { print -u2 "distribution packaging only accepts Developer ID Application identities"; exit 1; }
   export HERDWAY_CODE_SIGN_IDENTITY="$IDENTITY_IN"
   echo "==> Signing with Developer ID Application"
+elif [[ "${HERDWAY_CODE_SIGN_IDENTITY:-}" == - ]]; then
+  echo "==> Ad-hoc signing requested; the app in this image will be ad-hoc signed."
 else
   echo "==> No Developer ID in the keychain; the app in this image will be ad-hoc signed."
 fi
@@ -203,7 +205,7 @@ if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
     HERDWAY_CODE_SIGN_IDENTITY="${IDENTITY_IN:--}" \
     CURRENT_PROJECT_VERSION="$BUILD_NUMBER" HERDWAY_SOURCE_REVISION="$REVISION" \
     HERDWAY_UPDATE_FEED_URL="$FEED_URL_IN" \
-    "OTHER_SWIFT_FLAGS=\$(inherited) -file-prefix-map $WORKSPACE_ROOT=/HerdwayRelease -debug-prefix-map $WORKSPACE_ROOT=/HerdwayRelease"
+    "OTHER_SWIFT_FLAGS=\$(inherited) -file-prefix-map \"$WORKSPACE_ROOT=/HerdwayRelease\" -debug-prefix-map \"$WORKSPACE_ROOT=/HerdwayRelease\""
 fi
 
 [[ -d "$APP" ]] || { echo "no app at $APP" >&2; exit 1; }
@@ -261,8 +263,15 @@ codesign --verify --deep --strict --verbose=1 "$APP" 2>&1 | sed 's/^/    /'
 # `set -e` judges a pipeline by its last command, which here is `sed`: a signature that did not verify used to
 # be indented, printed, and packaged anyway, and was only caught after the image had been built and signed.
 IDENTITY="$(herdway_signing_authority "$APP")"
-if [[ "$RELEASE" == 1 && "$IDENTITY" != "$IDENTITY_IN" ]]; then
-  print -u2 "the built app is not signed with the requested Developer ID; rebuild before releasing"; exit 1
+if [[ "$IDENTITY" != "$IDENTITY_IN" ]]; then
+  if [[ "$RELEASE" == 1 ]]; then
+    print -u2 "the built app is not signed with the requested Developer ID; rebuild before releasing"
+  elif [[ "${SKIP_BUILD:-0}" == "1" ]]; then
+    print -u2 "$APP is signed by '${IDENTITY:-nothing (ad-hoc)}', not '${IDENTITY_IN:-nothing (ad-hoc)}'; run again without SKIP_BUILD"
+  else
+    print -u2 "$APP is signed by '${IDENTITY:-nothing (ad-hoc)}', not '${IDENTITY_IN:-nothing (ad-hoc)}'; rebuild before packaging"
+  fi
+  exit 1
 fi
 mkdir -p "$STAGE/$VOLNAME"
 
