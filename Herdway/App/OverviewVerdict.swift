@@ -180,7 +180,7 @@ struct OverviewVerdict: Sendable, Equatable {
             return a
         }
 
-        private static func name(_ path: String) -> String { URL(fileURLWithPath: path).lastPathComponent }
+        private static func name(_ path: String) -> String { (path as NSString).lastPathComponent }
     }
 
     /// The largest spender inside the window the quota sentence names, from the rows the quota card lists.

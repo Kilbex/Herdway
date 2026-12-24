@@ -255,6 +255,27 @@ struct PageGutterTests {
         #expect(words.contains("60761"), "\(words)")
         #expect(!words.contains("60,761"))
     }
+
+    @Test(arguments: [false, true]) func rulesCommandsExposesColumnsMenu(_ commands: Bool) async throws {
+        #expect(!InstructionColumn.optional.contains(.file))
+        #expect(!CommandColumn.optional.contains(.command))
+        let model = InventoryFixture.model(rules: 3)
+        model.capabilityBrowser.rulesMode = commands ? 1 : 0
+        let store = InMemoryDefaults()
+        let (window, host) = RightClick.host(RulesCommandsView().environmentObject(model).defaultAppStorage(store),
+                                             size: NSSize(width: 868, height: 660))
+        defer { window.close() }
+        var hasColumns = false
+        for _ in 0..<80 {
+            host.layoutSubtreeIfNeeded()
+            if AXTree.controls(in: host).contains(where: { $0.words.contains("Columns") }) {
+                hasColumns = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(hasColumns, "RulesCommandsView must expose a Columns menu for \(commands ? "commands" : "instruction files")")
+    }
 }
 
 /// Accessibility frames, relative to the view they are found under: what a person's pointer meets, found by the words

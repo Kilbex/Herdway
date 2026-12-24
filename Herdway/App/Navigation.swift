@@ -252,7 +252,7 @@ extension AppModel {
         case .mcpServer(let id): serverRequest = id
         case .subagent(let id): subagentRequest = id
         case .instructionFile(let id): instructionRequest = id
-        case .hooks: break
+        case .hooks: revealCapability(.hooks)
         }
         navigate(to: .inventory(link.tab))
     }

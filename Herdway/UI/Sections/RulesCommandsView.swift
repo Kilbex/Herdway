@@ -12,6 +12,21 @@ enum InstructionColumn: String, ChoosableColumn {
     var id: String { rawValue }
     var isDefaultVisible: Bool { self != .state }
     var isRequired: Bool { self == .file }
+
+    var title: String {
+        switch self {
+        case .kind: HerdwayL10n.string("Kind")
+        case .file: HerdwayL10n.string("File")
+        case .readBy: HerdwayL10n.string("Read by")
+        case .state: HerdwayL10n.string("State")
+        case .when: HerdwayL10n.string("When")
+        case .lines: HerdwayL10n.string("Lines")
+        case .tokens: HerdwayL10n.string("≈Tokens")
+        case .notes: HerdwayL10n.string("Notes")
+        }
+    }
+
+    static var optional: [InstructionColumn] { allCases.filter { !$0.isRequired } }
 }
 
 /// The command table's columns. Source is hidden until asked for: the inspector names the file, and Scope says where it is.
@@ -22,6 +37,46 @@ enum CommandColumn: String, ChoosableColumn {
     var id: String { rawValue }
     var isDefaultVisible: Bool { self != .source }
     var isRequired: Bool { self == .command }
+
+    var title: String {
+        switch self {
+        case .command: HerdwayL10n.string("Command")
+        case .agent: HerdwayL10n.string("Agent")
+        case .scope: HerdwayL10n.string("Scope")
+        case .description: HerdwayL10n.string("Description")
+        case .state: HerdwayL10n.string("State")
+        case .source: HerdwayL10n.string("Source")
+        case .tokens: HerdwayL10n.string("≈Tokens")
+        case .used: HerdwayL10n.string("Used")
+        }
+    }
+
+    static var optional: [CommandColumn] { allCases.filter { !$0.isRequired } }
+}
+
+struct RulesColumnsMenu<Row: Identifiable, Column: ChoosableColumn>: View {
+    let columns: [Column]
+    let title: (Column) -> String
+    @Binding var customization: TableColumnCustomization<Row>
+
+    var body: some View {
+        Menu {
+            ForEach(columns) { column in
+                Toggle(title(column), isOn: Binding(
+                    get: { column.isVisible(in: customization) },
+                    set: { customization[visibility: column.id] = $0 ? .visible : .hidden }))
+            }
+            Divider()
+            Button("Show default columns") { customization = TableColumnCustomization() }
+        } label: {
+            Label("Columns", systemImage: "tablecells")
+                .font(.callout)
+        }
+        .menuStyle(.button).buttonStyle(.bordered).controlSize(.small)
+        .fixedSize()
+        .help("Choose the table's columns. Right-click a column header for the same list.")
+        .accessibilityLabel("Columns")
+    }
 }
 
 struct RulesCommandsView: View {
@@ -57,7 +112,7 @@ struct RulesCommandsView: View {
             // asserting an empty setup the body has not finished looking for.
             let filesScanned = model.state(.inventory, hasValue: !model.inventory.instructionFiles.isEmpty) != .scanning
             let commandsScanned = model.state(.inventory, hasValue: !model.inventory.commands.isEmpty) != .scanning
-            HStack {
+            HStack(spacing: 10) {
                 // Without the counts where the pane is too narrow for them: beside an open inspector at the narrowest
                 // window, the counted control ran off the pane's edge.
                 ViewThatFits(in: .horizontal) {
@@ -77,6 +132,11 @@ struct RulesCommandsView: View {
                     Text(HerdwayL10n.format("≈%@ tokens always loaded", Format.tokens(always)) + note)
                         .font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                         .help(HerdwayL10n.string("Estimated tokens across all always-loaded files") + note)
+                }
+                if mode.wrappedValue == 0, !instrRows.isEmpty {
+                    RulesColumnsMenu(columns: InstructionColumn.optional, title: \.title, customization: $instrColumns)
+                } else if mode.wrappedValue == 1, !cmdRows.isEmpty {
+                    RulesColumnsMenu(columns: CommandColumn.optional, title: \.title, customization: $cmdColumns)
                 }
             }
             .pageGutter().padding(.bottom, 10)

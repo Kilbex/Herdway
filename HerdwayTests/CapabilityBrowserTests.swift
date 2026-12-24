@@ -293,6 +293,52 @@ struct CapabilityBrowserTests {
         #expect(model.sectionRequest == .inventory && model.inventoryTabRequest == .mcp)
         #expect(!model.isRefreshing && !model.isBenching)
     }
+
+    @Test func includesSurfaceUsesPurePathComponentsWithoutResolvingEmptyPath() {
+        let app = CapabilityBrowserState(agent: .antigravity, surface: .app)
+        #expect(app.includesSurface(path: "/Users/me/.gemini/antigravity/skills/a"))
+        #expect(!app.includesSurface(path: "/Users/me/.gemini/antigravity-cli/skills/a"))
+        #expect(!app.includesSurface(path: "/Users/me/.gemini/antigravity-ide/skills/a"))
+        #expect(app.includesSurface(path: ""))
+
+        let agy = CapabilityBrowserState(agent: .antigravity, surface: .agy)
+        #expect(agy.includesSurface(path: "/Users/me/.gemini/antigravity-cli/skills/a"))
+        #expect(!agy.includesSurface(path: "/Users/me/.gemini/antigravity/skills/a"))
+        #expect(agy.includesSurface(path: "", label: "Antigravity CLI"))
+        #expect(!agy.includesSurface(path: "", label: "Antigravity IDE"))
+    }
+
+    @MainActor @Test func openHooksClearsBlockingAgentProjectSearchAndStateFilters() {
+        let raw: [String: Any] = ["PreToolUse": [["matcher": "Read", "hooks": [["type": "command", "command": "/usr/bin/true"]]]]]
+        let alphaHook = HookScanner.parseClaudeStyle(raw, source: .init(file: "/work/alpha/.claude/settings.json", agent: .claude, scope: .project, projectPath: "/work/alpha", pluginId: nil))
+        let model = AppModel(preferences: Preferences(defaults: TestDefaults.make("open-hooks-reveal")))
+        model.inventory.hooks = alphaHook
+        model.capabilityBrowser.agent = .codex
+        model.capabilityContext = .project("/work/beta")
+        model.capabilityBrowser.searches[.hooks] = "no-such-hook"
+        model.capabilityBrowser.filters[.hooks] = .attention
+        #expect(model.capabilityHookRows.isEmpty)
+
+        model.open(.hooks)
+        #expect(model.sectionRequest == .inventory && model.inventoryTabRequest == .hooks)
+        #expect(model.capabilityBrowser.agent == .claude)
+        #expect(model.capabilityContext == .project("/work/alpha"))
+        #expect(model.capabilityBrowser.search(.hooks).isEmpty)
+        #expect(model.capabilityBrowser.filter(.hooks) == .all)
+        #expect(model.capabilityHookRows.count == 1)
+        #expect(model.capabilityBrowser.routeNotice?.contains("tool") == true)
+        #expect(model.capabilityBrowser.routeNotice?.contains("working directory") == true)
+
+        // Multiple agents/projects fall back to all tools and all working directories.
+        let betaHook = HookScanner.parseClaudeStyle(raw, source: .init(file: "/work/beta/.gemini/settings.json", agent: .antigravity, scope: .project, projectPath: "/work/beta", pluginId: nil))
+        model.inventory.hooks = alphaHook + betaHook
+        model.capabilityBrowser.agent = .codex
+        model.capabilityContext = .project("/work/gamma")
+        model.open(.hooks)
+        #expect(model.capabilityBrowser.agent == nil)
+        #expect(model.capabilityContext == .all)
+        #expect(model.capabilityHookRows.count == 2)
+    }
 }
 
 @MainActor

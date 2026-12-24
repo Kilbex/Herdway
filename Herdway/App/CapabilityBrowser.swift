@@ -30,7 +30,7 @@ struct CapabilityBrowserState: Equatable, Sendable {
 
     func includesSurface(path: String, label: String = "") -> Bool {
         guard agent == .antigravity, surface != .all else { return true }
-        let parts = URL(fileURLWithPath: path).pathComponents
+        let parts = path.split(separator: "/")
         if parts.contains("antigravity-ide") || label.hasPrefix("Antigravity IDE") { return surface == .ide }
         if parts.contains("antigravity-cli") || label.hasPrefix("Antigravity CLI") { return surface == .agy }
         if parts.contains("antigravity") && parts.contains(".gemini") { return surface == .app }
@@ -347,7 +347,33 @@ extension AppModel {
                 targetProject = value.projectPath
             }
             capabilityBrowser.rulesMode = 0
-        case .hooks: break
+        case .hooks:
+            if let selected = capabilityBrowser.agent,
+               !inventory.hooks.contains(where: { $0.agent == selected }) {
+                let agents = Set(inventory.hooks.map(\.agent))
+                if agents.count == 1, let only = agents.first {
+                    targetAgent = only
+                } else {
+                    capabilityBrowser.agent = nil
+                    changes.append("tool")
+                }
+            }
+            let effectiveAgent = targetAgent ?? capabilityBrowser.agent
+            if capabilityContext != .all,
+               !inventory.hooks.contains(where: {
+                   inventory.capabilityApplies(agent: $0.agent, project: $0.projectPath,
+                                               context: capabilityContext, selectedAgent: effectiveAgent)
+               }) {
+                let matching = inventory.hooks.filter { effectiveAgent == nil || $0.agent == effectiveAgent }
+                let projects = Set(matching.compactMap(\.projectPath))
+                if projects.count == 1, let only = projects.first,
+                   matching.allSatisfy({ $0.projectPath == only }) {
+                    targetProject = only
+                } else {
+                    capabilityContext = .all
+                    changes.append("working directory")
+                }
+            }
         }
         if let targetAgent, let selected = capabilityBrowser.agent, selected != targetAgent { capabilityBrowser.agent = targetAgent; changes.append("tool") }
         if capabilityContext != .all, !CapabilityResolver.applies(targetProject, to: capabilityContext.projectPath, in: inventory) {

@@ -245,6 +245,16 @@ struct VerdictTimeTests {
         let each = Date().timeIntervalSince(started) / 20
         #expect(each < 0.05, "one build took \(Format.duration(each))")
     }
+
+    @Test func emptyAndTrailingSlashProjectPathsUsePurePathNames() {
+        let empty = build(latency: [breakdown("", api: 1_000, tool: 5_000, wall: 6_000, hookMs: 250, hookCount: 2)])
+        #expect(empty.time.setupWorstProject == "")
+        #expect(empty.time.toolWorstProject == "")
+
+        let trailing = build(latency: [breakdown("/w/CleanSift/", api: 1_000, tool: 5_000, wall: 6_000, hookMs: 250, hookCount: 2)])
+        #expect(trailing.time.setupWorstProject == "CleanSift")
+        #expect(trailing.time.toolWorstProject == "CleanSift")
+    }
 }
 
 // MARK: - The tokens sentence
