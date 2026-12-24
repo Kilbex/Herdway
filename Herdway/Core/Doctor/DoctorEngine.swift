@@ -28,7 +28,8 @@ actor DoctorEngine {
                   runtime: RuntimeSnapshot = RuntimeSnapshot(), latency: [String: LatencyBreakdown] = [:], quota: QuotaSnapshot = QuotaSnapshot(),
                   environment: [String: String]? = nil, autoBench: Bool = true, offerPromptRules: Bool? = nil,
                   stoppedWithEdits: [StoppedWithEdits] = [],
-                  memoryClient: ProjectMemoryClient = ProjectMemoryClient()) async -> [DoctorFinding] {
+                  memoryClient: ProjectMemoryClient = ProjectMemoryClient(),
+                  workNoteRunner: WorkNoteRunner? = nil) async -> [DoctorFinding] {
         var out: [DoctorFinding] = []
         out += FileEditCoverage.findings(sessions.sessions)
         let claude = ClaudeConfig(), codex = CodexConfig()
@@ -46,11 +47,23 @@ actor DoctorEngine {
                     "Project Memory is on for \(item.project) but did not reach \(item.status.count) \(item.status.surface.title) sessions there. Check Connect agents — this agent may not be connected yet — then restart the agent, and for Codex Desktop verify the session's project folder.", paths: [item.path])
             }
         }
-        if let missing = try? await memoryClient.workNoteDiagnostics(records: sessions.sessions) {
+        if let missing = try? await memoryClient.workNoteDiagnostics(records: sessions.sessions, runner: workNoteRunner) {
             for item in missing {
-                add("memory.worknotes." + Self.stableID(item.path), .medium, .config, nil,
-                    "No work notes have been written in " + item.project,
-                    "Work notes have been on for at least 24 hours and three eligible sessions ended here. Check that Herdway was running and review Work notes in Memory settings.", paths: [item.path])
+                switch item.reason {
+                case .noneWritten:
+                    add("memory.worknotes." + Self.stableID(item.path), .medium, .config, nil,
+                        "No work notes have been written in " + item.project,
+                        "Work notes have been on for at least 24 hours and three eligible sessions ended here. Check that Herdway was running and review Work notes in Memory settings.", paths: [item.path])
+                case .writeFailures(let count, let error):
+                    let detailSuffix = error.map { raw -> String in
+                        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return "." }
+                        return trimmed.hasSuffix(".") ? ": \(trimmed)" : ": \(trimmed)."
+                    } ?? "."
+                    add("memory.worknotes." + Self.stableID(item.path), .medium, .config, nil,
+                        "Work notes could not be written in " + item.project,
+                        "Herdway failed to save work notes in \(item.project) \(count) times in a row\(detailSuffix) Review Work notes in Memory settings.", paths: [item.path])
+                }
             }
         }
         // ---- Configuration errors ----
@@ -682,12 +695,17 @@ actor DoctorEngine {
                 if Set(group.members.map(\.contentHash)).count == 1 {
                     // The SKILL.md files match; nothing else in the folders was compared. "(identical)" and "Same content",
                     // over advice to keep one copy, could cost the scripts in which two copies of one SKILL.md differ.
+                    let fixes = group.members.map { FixAction(label: "Reveal \(FS.abbreviate($0.path))", kind: .reveal(path: $0.path)) }
                     add("skill.dup.\(group.key)", .low, .hygiene, nil, "Skill “\(name)” is installed in \(paths.count) places (same SKILL.md)",
                         "The same SKILL.md in \(paths.map(FS.abbreviate).joined(separator: " and ")); Herdway compares that file, not the scripts or other files beside it. Agents that scan both folders list it twice; if the folders match, keep one copy and symlink the other (Codex, Cursor and OpenCode follow symlinked skill folders).",
-                        paths: paths, fixes: paths.map(reveal))
+                        paths: paths, fixes: fixes)
                 } else {
+                    let fixes = group.members.map { member -> FixAction in
+                        let filePath = member.skillFilePath.isEmpty ? member.path : member.skillFilePath
+                        return FixAction(label: "Open \(FS.abbreviate(filePath))", kind: .openInEditor(path: filePath))
+                    }
                     add("skill.diverged.\(group.key)", .medium, .hygiene, nil, "Skill “\(name)” has diverged copies",
-                        "The copies differ: \(paths.map(FS.abbreviate).joined(separator: " vs ")). Agents will behave differently depending on which folder they read.", paths: paths, fixes: paths.map(open))
+                        "The copies differ: \(paths.map(FS.abbreviate).joined(separator: " vs ")). Agents will behave differently depending on which folder they read.", paths: paths, fixes: fixes)
                 }
             }
         }

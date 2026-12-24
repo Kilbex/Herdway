@@ -217,7 +217,18 @@ actor WorkNoteRunner {
         sessionNotes[record.id] = id
         return (id, target.id)
     }
+    struct FailedRoot: Sendable, Equatable {
+        var path: String
+        var failures: Int
+        var error: String?
+    }
     func failedRoots() -> [String] { results.values.filter { $0.failures >= 3 }.compactMap(\.root) }
+    func failedRootDetails() -> [FailedRoot] {
+        results.values
+            .filter { $0.failures >= 3 }
+            .compactMap { r in r.root.map { FailedRoot(path: $0, failures: r.failures, error: r.error) } }
+            .sorted { $0.path < $1.path }
+    }
     func settingsChanged(client: any WorkNoteClient) async {
         hasNotes = (try? await client.workNotesEnabled()) == true
         guard leaseActive else { return }
@@ -417,11 +428,21 @@ actor WorkNoteRunner {
                         return notes.count < WorkNote.capacity || ended > (notes.values.map(\.last).min() ?? 0)
                     }
                     let filesChanged = note.filesRevision.map { $0 != fileRevisions[target.id] } ?? false
-                    if !recent && ended != note.last { return false }
-                    if ended > note.last { return true }
-                    guard ended == note.last else { return false }
+                    if ended > note.last { return recent }
                     // A live PID alone cannot settle a previously observed turn or permission prompt.
                     if observedState == nil, note.state == "working" || note.state == "waiting" { return false }
+                    if ended < note.last {
+                        // A pre-existing note written before `away_summary` recaps stopped advancing
+                        // `last_record` can have `note.last > ended` for the same turn (and `putWorkNote`
+                        // rejects any smaller `last_record` as "older"). Allow same-turn updates when
+                        // concrete facts differ; after gathering we also verify no newer turn exists
+                        // past `ended` before replacing with `last_record = max(composed, note.last)`.
+                        guard note.last <= now.timeIntervalSince1970 + 60 else { return false }
+                        if !recent { return filesChanged }
+                        if let commands, commands.workNoteValue != note.commands { return true }
+                        if let observedState, let previous = note.state, observedState != previous { return true }
+                        return filesChanged
+                    }
                     if !recent { return filesChanged }
                     if let commands, commands.workNoteValue != note.commands { return true }
                     if let observedState, let previous = note.state, observedState != previous { return true }
@@ -481,8 +502,26 @@ actor WorkNoteRunner {
                     // file under the launch root, nested repositories included: that folder reads its own
                     // copy of a note first, so a file listed only in a nested copy was never shown there.
                     // The composer enforces canonical containment at this boundary.
-                    let payload = WorkNoteComposer.make(scoped, root: root, state: state, filedAs: filedAs,
+                    var payload = WorkNoteComposer.make(scoped, root: root, state: state, filedAs: filedAs,
                                                         catchUp: record.endedAt! < startedAt)
+                    if let prior = stored[project.id]?[noteID], ended < prior.last {
+                        // Never overwrite a genuinely newer turn with a stale SessionRecord.
+                        let transcriptTurnAt = [composed.last.prompt?.at, composed.last.reply?.at]
+                            .compactMap { $0?.timeIntervalSince1970 }.max()
+                        if let transcriptTurnAt, transcriptTurnAt > ended { continue }
+                        if var fields = payload.object {
+                            let composedLast = fields["last_record"]?.number ?? ended
+                            fields["last_record"] = .number(max(composedLast, prior.last))
+                            let ceiling = max(now.timeIntervalSince1970, Date().timeIntervalSince1970) + 59
+                            if let priorObserved = prior.observed,
+                               let currentObserved = fields["observed"]?.number,
+                               currentObserved <= priorObserved,
+                               priorObserved + 0.001 <= ceiling {
+                                fields["observed"] = .number(priorObserved + 0.001)
+                            }
+                            payload = .object(fields)
+                        }
+                    }
                     if filedAs == "changed_files_here", payload["files"]?.array?.isEmpty != false { continue }
                     let workingDigest = state == "working" ? Self.workingContentDigest(payload) : nil
                     if let workingDigest, stored[project.id]?[noteID]?.state == "working",

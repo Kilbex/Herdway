@@ -179,43 +179,104 @@ actor FindingReviewStore {
     private var url: URL { file ?? FS.applicationSupport.appending(path: "finding-reviews-v1.json") }
     /// nil in the app; a test gives the store a file of its own.
     private let file: URL?
+    private let reader: @Sendable (URL) -> (data: Data?, attempt: GuardedIO.Attempt)
+    private enum RecoveryState {
+        case ready
+        case skippedLoad
+        case mergingUnloaded([String: FindingReview])
+        case needsSetAside
+    }
+    private var recovery: RecoveryState = .ready
 
-    init(file: URL? = nil) { self.file = file }
+    init(file: URL? = nil,
+         reader: @escaping @Sendable (URL) -> (data: Data?, attempt: GuardedIO.Attempt) = { GuardedIO.readData($0, budgeted: false) }) {
+        self.file = file
+        self.reader = reader
+    }
+
+    private static func decodeReviews(_ data: Data) -> [String: FindingReview]? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode([String: FindingReview].self, from: data)
+    }
 
     func load() -> [String: FindingReview] {
         // Herdway's own file, read outside the scan's timeout budget: a budget spent on eight slow reads elsewhere is
         // no evidence about this file, and it was enough to set a healthy one aside and start an empty one.
-        let read = GuardedIO.readData(url, budgeted: false)
+        let read = reader(url)
         // An unreadable file is set aside rather than overwritten by the next save, as the ledger does — and a
         // read that did not answer (a refused open, a stalled volume) is unreadable too. Taken for "no reviews
         // yet", it was followed by the next Mark reviewed saving one review over a file holding all the others.
         guard let data = read.data else {
-            if case .absent = read.attempt.outcome { return [:] }
-            setAside()
+            if case .absent = read.attempt.outcome {
+                recovery = .ready
+                return [:]
+            }
+            // Not attempted at all — too many earlier reads are still blocked on some other volume. The file was
+            // never opened, so leave it intact and defer writes until a read succeeds.
+            if case .skipped = read.attempt.outcome {
+                recovery = .skippedLoad
+                return [:]
+            }
+            recovery = setAside() ? .ready : .needsSetAside
             return [:]
         }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let reviews = try? decoder.decode([String: FindingReview].self, from: data) else {
-            setAside()
+        guard let reviews = Self.decodeReviews(data) else {
+            recovery = setAside() ? .ready : .needsSetAside
             return [:]
         }
+        recovery = .ready
         return reviews
     }
 
-    private func setAside() {
+    private func setAside() -> Bool {
+        var st = stat()
+        if lstat(url.path, &st) != 0, errno == ENOENT { return true }
         let aside = url.deletingLastPathComponent()
             .appending(path: "finding-reviews-v1.unreadable-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString).json")
-        try? FileManager.default.moveItem(at: url, to: aside)
+        do {
+            try FileManager.default.moveItem(at: url, to: aside)
+            return true
+        } catch {
+            return false
+        }
     }
 
     func save(_ reviews: [String: FindingReview]) {
+        var payload = reviews
+        switch recovery {
+        case .ready:
+            break
+        case .needsSetAside:
+            guard setAside() else { return }
+            recovery = .ready
+        case .mergingUnloaded(let existing):
+            payload = existing.merging(reviews) { _, newer in newer }
+        case .skippedLoad:
+            let read = reader(url)
+            if let data = read.data {
+                if let existing = Self.decodeReviews(data) {
+                    payload = existing.merging(reviews) { _, newer in newer }
+                    recovery = .mergingUnloaded(existing)
+                } else {
+                    guard setAside() else { recovery = .needsSetAside; return }
+                    recovery = .ready
+                }
+            } else if case .absent = read.attempt.outcome {
+                recovery = .ready
+            } else if case .skipped = read.attempt.outcome {
+                return
+            } else {
+                guard setAside() else { recovery = .needsSetAside; return }
+                recovery = .ready
+            }
+        }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         // Not through `AtomicWriter`, which backs up what it replaces: a review list is Herdway's own state,
         // and backing it up would fill the Backups folder with files that are not the user's.
-        guard let data = try? encoder.encode(reviews) else { return }
+        guard let data = try? encoder.encode(payload) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: [.atomic])
     }

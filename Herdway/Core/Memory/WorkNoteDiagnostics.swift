@@ -1,5 +1,6 @@
 import Foundation
 import MemoPierKit
+import MemoPierWire
 
 enum WorkNoteDiagnostics {
     static func shouldWarn(project: ManagedProject, usage: MemoryJSON, sessions: [SessionRecord], labels: MemoryLabels = MemoryLabels(), now: Date = Date()) -> Bool {
@@ -30,11 +31,35 @@ enum WorkNoteDiagnostics {
     }
 }
 
-struct WorkNoteDiagnostic: Sendable { var project: String; var path: String }
+struct WorkNoteDiagnostic: Sendable, Equatable {
+    enum Reason: Sendable, Equatable {
+        case noneWritten
+        case writeFailures(count: Int, error: String?)
+    }
+    var project: String
+    var path: String
+    var reason: Reason = .noneWritten
+}
 extension ProjectMemoryClient {
-    func workNoteDiagnostics(records: [SessionRecord], now: Date = Date()) async throws -> [WorkNoteDiagnostic] {
+    func workNoteDiagnostics(records: [SessionRecord], now: Date = Date(), runner: WorkNoteRunner? = nil) async throws -> [WorkNoteDiagnostic] {
         guard try workNotesEnabled() else { return [] }
-        let failures = await WorkNoteRunner.shared.failedRoots().map { WorkNoteDiagnostic(project: URL(fileURLWithPath: $0).lastPathComponent, path: $0) }
+        let engine = manager()
+        let defaultHome = Locations(home: FS.applicationSupportOverride?.appending(path: "memory-home")).home.standardizedFileURL
+        let activeRunner = runner ?? (engine.locations.home.standardizedFileURL == defaultHome ? WorkNoteRunner.shared : nil)
+        let failures: [WorkNoteDiagnostic]
+        if let activeRunner {
+            failures = await activeRunner.failedRootDetails().compactMap { item in
+                guard FileManager.default.fileExists(atPath: item.path),
+                      (try? engine.workNotesExcluded(root: item.path)) != true else { return nil }
+                return WorkNoteDiagnostic(
+                    project: URL(fileURLWithPath: item.path).lastPathComponent,
+                    path: item.path,
+                    reason: .writeFailures(count: item.failures, error: item.error)
+                )
+            }
+        } else {
+            failures = []
+        }
         let status = (try? globalWorkNotesStatus()) ?? .object([:])
         guard let since = status["changed_at"]?.number, now.timeIntervalSince1970 - since >= 86400 else { return failures }
         let labels = try await MemoryLabelsStore.shared.load()
@@ -51,7 +76,8 @@ extension ProjectMemoryClient {
                 results.append(.init(project: URL(fileURLWithPath: target.root).lastPathComponent, path: target.root))
             }
         }
-        return results + failures.filter { failed in !results.contains { $0.path == failed.path } }
+        let failedPaths = Set(failures.map(\.path))
+        return failures + results.filter { !failedPaths.contains($0.path) }
     }
     func pickupToolDiagnostics(path: String, records: [SessionRecord], labels: MemoryLabels) throws -> Set<MemoryHostSurface> {
         guard try workNotesEnabled() else { return [] }

@@ -1012,6 +1012,208 @@ struct WorkNoteTests {
         for _ in 0..<2 { await runner.run(input([row]), client: client, trigger: .rescan, labels: MemoryLabels()) }
         #expect(await client.count() == 1)
     }
+
+    @Test func awaySummaryRecapDoesNotAdvanceLastRecordPastSessionEndedAt() async throws {
+        let (repo, engine, original) = try await fixture()
+        let endedAt = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970) - 300)
+        let recapAt = endedAt.addingTimeInterval(180)
+        let iso = ISO8601DateFormatter()
+        var row = original
+        row.agent = .claude
+        row.hostSurface = .claudeTerminal
+        row.startedAt = endedAt.addingTimeInterval(-60)
+        row.endedAt = endedAt
+        row.finishedEnding = TurnEnding(kind: .finished, at: endedAt, record: 2)
+        let lines: [[String: Any]] = [
+            ["type": "user", "timestamp": iso.string(from: endedAt),
+             "message": ["role": "user", "content": row.firstPrompt]],
+            ["type": "assistant", "timestamp": iso.string(from: endedAt),
+             "message": ["role": "assistant", "content": [["type": "text", "text": "SYNTHETIC_FINAL_REPORT: ready for review."]]]],
+            ["type": "system", "subtype": "away_summary",
+             "content": "Synthetic pause recap written while idle.",
+             "timestamp": iso.string(from: recapAt)],
+        ]
+        try lines.map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }
+            .joined(separator: "\n").appending("\n")
+            .write(toFile: row.transcriptPath, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: endedAt], ofItemAtPath: row.transcriptPath)
+
+        let directInputs = HandoffInputs(
+            session: row, files: [],
+            last: LastWords(prompt: .init(text: row.firstPrompt, at: endedAt),
+                            reply: .init(text: "SYNTHETIC_FINAL_REPORT: ready for review.", at: endedAt),
+                            recap: LiveRecap(text: "Synthetic pause recap written while idle.", at: recapAt)),
+            now: recapAt.addingTimeInterval(30)
+        )
+        let composed = WorkNoteComposer.make(directInputs, root: repo.path, state: "waiting", filedAs: "started_here")
+        #expect(composed["last_record"] == .number(endedAt.timeIntervalSince1970))
+        #expect(composed["recap"]?["at"] == .number(recapAt.timeIntervalSince1970))
+        #expect(composed["recap"]?["text"] == .string("Synthetic pause recap written while idle."))
+
+        let client = RecordingWorkNoteClient(engine)
+        let runner = WorkNoteRunner(quietSeconds: 0, minimumInterval: 0)
+        var live = LiveSession(agent: row.agent, sessionId: row.sessionId, name: "Fixture", cwd: row.projectPath,
+                               status: "running", isProcessAlive: true)
+        live.turn = LiveTurn(phase: .waiting, since: endedAt)
+        var waiting = input([row])
+        waiting.live = [live]
+        await runner.run(waiting, client: client, trigger: .launch, labels: MemoryLabels())
+        let firstNote = try #require(try await engine.folderWorkNotes(path: repo.path)["notes"]?.array?.first)
+        #expect(firstNote["state"] == .string("waiting"))
+        #expect(firstNote["last_record"] == .number(endedAt.timeIntervalSince1970))
+
+        var endedRow = row
+        let changedPath = repo.appending(path: "changed.swift").path
+        endedRow.fileEdits = [changedPath: FileEditTally(edits: 1, changedAt: endedAt, place: .insideProject)]
+        await runner.run(input([endedRow]), client: client, trigger: .rescan, labels: MemoryLabels())
+        let updatedNote = try #require(try await engine.folderWorkNotes(path: repo.path)["notes"]?.array?.first)
+        #expect(updatedNote["state"] == .string("ended"))
+        #expect(updatedNote["last_record"] == .number(endedAt.timeIntervalSince1970))
+        let preview = try await engine.workNotePreview(path: repo.path, actor: "claude-code").text
+        #expect(preview.contains("changed.swift"))
+        #expect(preview.contains("Synthetic pause recap written while idle."))
+        let ensured = await runner.ensureNote(endedRow, input: input([endedRow]), client: client)
+        #expect(ensured != nil)
+    }
+
+    @Test func preExistingRecapInflatedWaitingNoteStillUpdatesAndPassesEnsureNote() async throws {
+        let (repo, engine, original) = try await fixture()
+        let endedAt = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970) - 300)
+        let recapAt = endedAt.addingTimeInterval(180)
+        let iso = ISO8601DateFormatter()
+
+        func makeClaudeSession(id: String, file: String, replyAt: Date = endedAt) throws -> SessionRecord {
+            var r = original
+            r.sessionId = id
+            r.agent = .claude
+            r.hostSurface = .claudeTerminal
+            r.startedAt = endedAt.addingTimeInterval(-60)
+            r.endedAt = endedAt
+            r.finishedEnding = TurnEnding(kind: .finished, at: endedAt, record: 2)
+            r.transcriptPath = repo.appending(path: file).path
+            let lines: [[String: Any]] = [
+                ["type": "user", "timestamp": iso.string(from: endedAt),
+                 "message": ["role": "user", "content": r.firstPrompt]],
+                ["type": "assistant", "timestamp": iso.string(from: replyAt),
+                 "message": ["role": "assistant", "content": [["type": "text", "text": "SYNTHETIC_FINAL_REPORT: ready for review."]]]],
+                ["type": "system", "subtype": "away_summary",
+                 "content": "Legacy pause recap that inflated last_record.",
+                 "timestamp": iso.string(from: recapAt)],
+            ]
+            try lines.map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }
+                .joined(separator: "\n").appending("\n")
+                .write(toFile: r.transcriptPath, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.modificationDate: endedAt], ofItemAtPath: r.transcriptPath)
+            return r
+        }
+
+        func seedLegacyWaitingNote(for session: SessionRecord, inflatedLast: Date) async throws {
+            let base = WorkNoteComposer.make(HandoffInputs(session: session, files: [], now: inflatedLast.addingTimeInterval(10)),
+                                             root: repo.path, state: "waiting", filedAs: "started_here")
+            guard case .object(var fields) = base else {
+                Issue.record("Expected work note object")
+                return
+            }
+            fields["last_record"] = .number(inflatedLast.timeIntervalSince1970)
+            _ = try await engine.putWorkNote(root: repo.path, note: .object(fields))
+        }
+
+        // 1. Pre-existing waiting note with `last_record == recapAt > endedAt` updates on rescan and does not loop.
+        var row1 = try makeClaudeSession(id: "legacy-recap-1", file: "legacy-1.jsonl")
+        try await seedLegacyWaitingNote(for: row1, inflatedLast: recapAt)
+        row1.fileEdits = [repo.appending(path: "recovered.swift").path: FileEditTally(edits: 1, changedAt: endedAt, place: .insideProject)]
+        row1.commandExecutions = .init(run: 4, failed: 1)
+
+        let client = RecordingWorkNoteClient(engine)
+        let runner = WorkNoteRunner(quietSeconds: 0, minimumInterval: 0)
+        for _ in 0..<2 {
+            await runner.run(input([row1]), client: client, trigger: .rescan, labels: MemoryLabels())
+        }
+        #expect(await client.count() == 1)
+        let note1ID = WorkNote.identifier(agent: row1.agent.memoryActor, session: row1.sessionId)
+        let updated1 = try #require(try await engine.folderWorkNotes(path: repo.path)["notes"]?.array?.first { $0["id"] == .string(note1ID) })
+        #expect(updated1["state"] == .string("ended"))
+        #expect(updated1["last_record"] == .number(recapAt.timeIntervalSince1970))
+        let preview = try await engine.workNotePreview(path: repo.path, actor: "claude-code").text
+        #expect(preview.contains("recovered.swift"))
+        #expect(preview.contains("Commands: 4 run, 1 failed."))
+
+        // 2. `ensureNote` (Continue) settles a pre-existing recap-inflated waiting note to `ended`.
+        let row2 = try makeClaudeSession(id: "legacy-recap-2", file: "legacy-2.jsonl")
+        try await seedLegacyWaitingNote(for: row2, inflatedLast: recapAt)
+        let ensured = await runner.ensureNote(row2, input: input([row2]), client: client)
+        #expect(ensured != nil)
+        let note2ID = WorkNote.identifier(agent: row2.agent.memoryActor, session: row2.sessionId)
+        let updated2 = try #require(try await engine.folderWorkNotes(path: repo.path)["notes"]?.array?.first { $0["id"] == .string(note2ID) })
+        #expect(updated2["state"] == .string("ended"))
+        #expect(updated2["last_record"] == .number(recapAt.timeIntervalSince1970))
+
+        // 3. A genuinely stale SessionRecord (where the transcript already holds a newer reply past `endedAt`) must not overwrite the newer note.
+        let newerTurnAt = endedAt.addingTimeInterval(60)
+        let staleRow = try makeClaudeSession(id: "stale-turn-3", file: "stale-3.jsonl", replyAt: newerTurnAt)
+        try await seedLegacyWaitingNote(for: staleRow, inflatedLast: newerTurnAt)
+        let beforeCount = await client.count()
+        await runner.run(input([staleRow]), client: client, trigger: .rescan, labels: MemoryLabels())
+        #expect(await client.count() == beforeCount)
+        let note3ID = WorkNote.identifier(agent: staleRow.agent.memoryActor, session: staleRow.sessionId)
+        let untouched3 = try #require(try await engine.folderWorkNotes(path: repo.path)["notes"]?.array?.first { $0["id"] == .string(note3ID) })
+        #expect(untouched3["state"] == .string("waiting"))
+    }
+
+    @Test func workNoteDiagnosticsReportsWriteFailuresWithErrorAndRespectsExclusionAndIsolation() async throws {
+        let (repo, engine, row) = try await fixture()
+        let home = repo.deletingLastPathComponent().appending(path: "home")
+        _ = try await engine.putWorkNote(root: repo.path, note: WorkNoteComposer.make(HandoffInputs(session: row), root: repo.path, state: "ended", filedAs: "started_here"))
+        let dbFile = home.appending(path: "Library/Application Support/MemoPierControl/worknotes.sqlite")
+        try Data("not a SQLite database".utf8).write(to: dbFile)
+
+        let client = RecordingWorkNoteClient(engine)
+        let runner = WorkNoteRunner(quietSeconds: 0, minimumInterval: 0)
+        for _ in 0..<3 {
+            await runner.run(input([row]), client: client, trigger: .rescan, labels: MemoryLabels())
+        }
+        let details = await runner.failedRootDetails()
+        let failed = try #require(details.first { $0.path == repo.path })
+        #expect(failed.failures == 3)
+        let expectedError = try #require(failed.error)
+        #expect(!expectedError.isEmpty)
+
+        // Immediately (before 24h) Doctor reports the concrete write failure rather than "No work notes have been written".
+        let diagnostics = try await engine.workNoteDiagnostics(records: [], runner: runner)
+        let item = try #require(diagnostics.first { $0.path == repo.path })
+        #expect(item.reason == .writeFailures(count: 3, error: expectedError))
+
+        // Even after 24h with three eligible sessions, `.writeFailures` takes precedence over `.noneWritten`.
+        let futureNow = Date().addingTimeInterval(25 * 3600)
+        let agedRows = (0..<3).map { i -> SessionRecord in
+            var copy = row
+            copy.sessionId = "\(row.sessionId)-aged-\(i)"
+            copy.endedAt = futureNow.addingTimeInterval(-60 - Double(i))
+            return copy
+        }
+        let after24h = try await engine.workNoteDiagnostics(records: agedRows, now: futureNow, runner: runner)
+        let preferred = try #require(after24h.first { $0.path == repo.path })
+        #expect(preferred.reason == .writeFailures(count: 3, error: expectedError))
+        #expect(after24h.filter { $0.path == repo.path }.count == 1)
+
+        let findings = await DoctorEngine().diagnose(
+            inventory: Inventory(), sessions: SessionIndex(), forecasts: [:], bench: [:], disk: DiskReport(),
+            environment: [:], autoBench: false, memoryClient: engine, workNoteRunner: runner
+        )
+        let finding = try #require(findings.first { $0.id.hasPrefix("memory.worknotes.") && $0.paths == [repo.path] })
+        #expect(finding.title == "Work notes could not be written in \(repo.lastPathComponent)")
+        #expect(finding.detail.contains("3 times in a row"))
+        #expect(finding.detail.contains(expectedError))
+        #expect(!finding.detail.contains("24 hours"))
+
+        // Isolated custom-home clients do not inherit `WorkNoteRunner.shared` when no runner is injected.
+        let isolated = try await engine.workNoteDiagnostics(records: [])
+        #expect(isolated.isEmpty)
+
+        // Excluding the root suppresses stale write-failure diagnostics.
+        try ProjectManager(locations: Locations(home: home)).excludeWorkNotes(root: repo.path, excluded: true)
+        #expect(try await engine.workNoteDiagnostics(records: [], runner: runner).isEmpty)
+    }
 }
 
 @Suite(.sandboxedWrites, .serialized)

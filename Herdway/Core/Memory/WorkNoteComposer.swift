@@ -55,7 +55,10 @@ enum WorkNoteComposer {
             "writer": .string("Herdway"), "transcript": .string(session.transcriptPath)]
         if catchUp { result["catch_up"] = .bool(true) }
         if let start = session.startedAt { result["started"] = .number(start.timeIntervalSince1970) }
-        if let last = [session.endedAt, input.last.prompt?.at, input.last.reply?.at, input.last.recap?.at].compactMap({ $0 }).max() {
+        // `recap` (`away_summary`) is written minutes after a turn ends while idle and does not
+        // advance `session.endedAt`; keep its timestamp in `recap.at` so `last_record` stays
+        // aligned with the session's turn clock for subsequent state/file/command updates.
+        if let last = [session.endedAt, input.last.prompt?.at, input.last.reply?.at].compactMap({ $0 }).max() {
             result["last_record"] = .number(last.timeIntervalSince1970)
         }
         if let branch = session.gitBranch { result["branch"] = .string(branch) }
