@@ -40,7 +40,7 @@ struct ProjectMemoryActivityView: View {
                     TableColumn("Called pickup") { Text("\($0.pickupCalls)") }.width(80)
                 }
                 .font(.system(size: 11, design: .monospaced))
-                .frame(height: CGFloat(ordinaryRows.count) * 34 + 30)
+                .tableFitsContent(rows: ordinaryRows.count, estimatedRowHeight: 34, sizing: .exact)
             }
             if rows.contains(where: { !$0.surface.ordinary }) {
                 DisclosureGroup("Non-interactive sessions and unknown hosts") {
@@ -114,7 +114,8 @@ struct ProjectMemoryActivityView: View {
         .task(id: ActivityTaskKey(path: path, input: MemoryActivityInput(records: records, cutoffs: sinceByAgent, revision: revision))) { await load() }
     }
     private func activityTable(_ values: [MemoryHostActivity]) -> some View {
-        Table(values.isEmpty ? values : values + [MemoryHostActivity.total(values)]) {
+        let tableRows = values.isEmpty ? values : values + [MemoryHostActivity.total(values)]
+        return Table(tableRows) {
             TableColumn("Host") { Text($0.name ?? $0.surface.title).font(.caption).lineLimit(2) }.width(min: 85, ideal: 120)
             TableColumn("Sessions") { Text("\($0.sessions)") }.width(50)
             TableColumn("Tools") { Text("\($0.tools)") }.width(35)
@@ -126,10 +127,15 @@ struct ProjectMemoryActivityView: View {
             TableColumn("Saves") { Text("\($0.saves)") }.width(35)
         }
         .font(.system(size: 11, design: .monospaced))
-        .frame(height: CGFloat(max(1, values.count + 1)) * 28 + 30)
+        .tableFitsContent(rows: tableRows.count, estimatedRowHeight: 28, sizing: .exact)
         .accessibilityLabel("Memory activity by host")
     }
     private func load() async {
+        error = nil
+        var stagedRows: [MemoryHostActivity]?
+        var stagedStatuses: [MemoryDeliveryStatus]?
+        var stagedMissingPickupTools: Set<MemoryHostSurface>?
+        var stagedLabelSummary: String?
         do {
             let labels = try await MemoryLabelsStore.shared.load()
             try Task.checkCancellation()
@@ -137,27 +143,44 @@ struct ProjectMemoryActivityView: View {
             let scopes = try await client.sessionScopes(records: records)
             try Task.checkCancellation()
             let pickupSources = MemoryPickups.sources(records, scopes: scopes, labels: labels)
-            rows = MemoryHostActivity.build(records, labels: labels, since: since, pickupSources: pickupSources)
+            let initialRows = MemoryHostActivity.build(records, labels: labels, since: since, pickupSources: pickupSources)
             let selected = records.filter { ($0.startedAt?.timeIntervalSince1970 ?? 0) >= (sinceByAgent[$0.agent.rawValue] ?? 0) }
-            statuses = MemoryDeliveryStatus.build(selected, since: .distantPast, surfaces: Array(Set(records.compactMap(\.hostSurface))))
+            let initialStatuses = MemoryDeliveryStatus.build(selected, since: .distantPast, surfaces: Array(Set(records.compactMap(\.hostSurface))))
+            stagedRows = initialRows
+            stagedStatuses = initialStatuses
             let pickupDiagnostics = try await client.pickupToolDiagnostics(path: path, records: records, labels: labels)
             try Task.checkCancellation()
-            missingPickupTools = pickupDiagnostics
+            stagedMissingPickupTools = pickupDiagnostics
             let ordinary = records.filter { ($0.hostSurface?.ordinary ?? false) && ($0.startedAt ?? .distantPast) >= since && !labels.excluded.contains($0.id) }
             let keys = Set(ordinary.flatMap { s in (s.memoryCalls ?? []).filter { $0.tool == "recall" }.map { MemoryLabels.key(s, $0) } })
             let values = labels.labels.filter { keys.contains($0.key) }.values
-            labelSummary = "Labelled \(values.count) of \(keys.count) recalls: \(values.filter { $0.value == "helped" }.count) helped, \(values.filter { $0.value == "notRelevant" }.count) not relevant, \(values.filter { $0.value == "missed" }.count) missed."
+            let summary = "Labelled \(values.count) of \(keys.count) recalls: \(values.filter { $0.value == "helped" }.count) helped, \(values.filter { $0.value == "notRelevant" }.count) not relevant, \(values.filter { $0.value == "missed" }.count) missed."
+            stagedLabelSummary = summary
+            rows = initialRows
+            statuses = initialStatuses
+            missingPickupTools = pickupDiagnostics
+            labelSummary = summary
+            crossCheck = nil
             let check = try await client.crossCheck(path: path, sessions: records, since: since)
-            if !Task.isCancelled {
-                error = nil
-                crossCheck = check.summary
-                let corrected = records.map { record in
-                    var value = record
-                    value.memoryCalls = (record.memoryCalls ?? []).map { check.corrected[record.id + "|" + $0.id] ?? $0 }
-                    return value
-                }
-                rows = MemoryHostActivity.build(corrected, labels: labels, since: since, pickupSources: pickupSources)
+            guard !Task.isCancelled else { return }
+            error = nil
+            crossCheck = check.summary
+            let corrected = records.map { record in
+                var value = record
+                value.memoryCalls = (record.memoryCalls ?? []).map { check.corrected[record.id + "|" + $0.id] ?? $0 }
+                return value
             }
-        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+            rows = MemoryHostActivity.build(corrected, labels: labels, since: since, pickupSources: pickupSources)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            rows = stagedRows ?? []
+            statuses = stagedStatuses ?? []
+            missingPickupTools = stagedMissingPickupTools ?? []
+            labelSummary = stagedLabelSummary ?? ""
+            crossCheck = nil
+            self.error = error.localizedDescription
+        }
     }
 }

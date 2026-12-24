@@ -312,7 +312,7 @@ struct ProjectMemoryCard: View {
 
     private func refresh() async {
         let token = UUID(); refreshToken = token
-        busy = true; error = nil
+        busy = true; error = nil; notice = nil
         defer { if refreshToken == token { busy = false } }
         do {
             let value = try await client.snapshot(path: path)
@@ -327,7 +327,7 @@ struct ProjectMemoryCard: View {
 
     private func enable(_ enabled: Bool) async {
         let token = UUID(); refreshToken = token
-        busy = true; error = nil
+        busy = true; error = nil; notice = nil
         defer { if refreshToken == token { busy = false } }
         do {
             let value = try await client.setEnabled(path: path, enabled: enabled)
@@ -344,7 +344,7 @@ struct ProjectMemoryCard: View {
         panel.message = "Export all memories, revisions and evidence to a new SQLite backup. Existing files cannot be overwritten."
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         let token = UUID(); refreshToken = token
-        busy = true; error = nil
+        busy = true; error = nil; notice = nil
         defer { if refreshToken == token { busy = false } }
         do {
             let backup = try await client.exportMemory(path: path, destination: destination)

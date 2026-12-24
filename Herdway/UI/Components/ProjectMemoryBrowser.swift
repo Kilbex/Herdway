@@ -7,6 +7,7 @@ struct ProjectMemoryBrowser: View {
     @State private var query = ""
     @State private var source = ""
     @State private var page: ProjectMemoryPage?
+    @State private var pagePath: String?
     @State private var selection: String?
     @State private var detail: ProjectMemoryItem?
     @State private var loading = false
@@ -15,6 +16,7 @@ struct ProjectMemoryBrowser: View {
     @State private var detailError: String?
     @State private var revision = 0
     @State private var lastFilter: String?
+    @State private var lastPath: String?
     @State private var loadToken = UUID()
 
     private var filterKey: String { "\(path)\u{0}\(query)\u{0}\(source)" }
@@ -25,6 +27,7 @@ struct ProjectMemoryBrowser: View {
             HStack(spacing: 8) {
                 TextField("Search memories", text: $query)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Search memories")
                     .accessibilityIdentifier("project-memory-search")
                 Picker("Source", selection: $source) {
                     Text("All sources").tag("")
@@ -102,26 +105,40 @@ struct ProjectMemoryBrowser: View {
             }
         }
         .task(id: listKey) {
-            if !query.isEmpty {
-                try? await Task.sleep(for: .milliseconds(250))
-                guard !Task.isCancelled else { return }
-            }
             let token = UUID(); loadToken = token
-            loading = true; error = nil
             let filter = filterKey
-            // Refresh the list without destroying an open draft; CAS protects a stale
-            // editor if another agent changed that record. Changing filters is explicit.
-            if lastFilter != filter { page = nil; selection = nil; lastFilter = filter }
+            let pathChanged = lastPath != nil && lastPath != path
+            let filterChanged = lastFilter != filter
+            // Reset stale rows synchronously before debouncing so switching paths cannot race detail
+            // loads and clicking "Add memory" during a debounce window is not clobbered when it fires.
+            if filterChanged {
+                page = nil
+                pagePath = nil
+                detail = nil
+                detailError = nil
+                loadingDetail = false
+                if pathChanged || selection != "new" {
+                    selection = nil
+                }
+                lastFilter = filter
+            }
+            lastPath = path
+            loading = true; error = nil
+            defer { if loadToken == token { loading = false } }
+            if filterChanged && !query.isEmpty {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled, loadToken == token else { return }
+            }
             do {
                 let value = try await client.memories(path: path, query: query, source: source)
                 guard !Task.isCancelled, loadToken == token else { return }
                 page = value
+                pagePath = path
             } catch { if !Task.isCancelled, loadToken == token { self.error = error.localizedDescription } }
-            if !Task.isCancelled, loadToken == token { loading = false }
         }
         .task(id: "\(path)\u{0}\(selection ?? "")") {
             detail = nil; detailError = nil; loadingDetail = false
-            guard let item = page?.items.first(where: { $0.id == selection }) else { return }
+            guard pagePath == path, let item = page?.items.first(where: { $0.id == selection }) else { return }
             loadingDetail = true
             do {
                 let value = try await client.detail(path: path, item: item)

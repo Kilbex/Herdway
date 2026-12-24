@@ -356,6 +356,115 @@ struct MemoryWorkflowTests {
         #expect(row.sessions == 1 && row.codex == 0 && row.claude == 0 && row.antigravity == 1)
     }
 
+    @Test func followRunnerSyncsOnNoteDeleteOlderMoveInAndCooldownFolderDelete() async throws {
+        let (home, parent, client) = try fixture()
+        var project = try #require(try await client.setEnabled(path: parent.path, enabled: true).project)
+        let folder = home.appending(path: "follow-notes")
+        let staging = home.appending(path: "follow-staging")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+
+        let lastSync = Date().timeIntervalSince1970 - 30
+        let oldDate = Date(timeIntervalSince1970: lastSync - 120)
+        let keepNote = folder.appending(path: "keep.md")
+        let doomedNote = folder.appending(path: "doomed.md")
+        let incomingNote = staging.appending(path: "incoming.md")
+        try Data("Keep".utf8).write(to: keepNote)
+        try Data("Delete me".utf8).write(to: doomedNote)
+        try Data("Older note moved in".utf8).write(to: incomingNote)
+        for url in [keepNote, doomedNote, incomingNote, folder] {
+            try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: url.path)
+        }
+
+        project.claudeFollow = ClaudeFollowState(folders: [folder.path], lastSync: lastSync)
+        let fake = FastFollowProbe(projects: [project])
+        let runner = ClaudeFollowRunner()
+        let baseNow = Date(timeIntervalSince1970: lastSync + 10)
+
+        // Nothing newer than lastSync -> skipped.
+        await runner.run(client: fake, trigger: .noteChange, now: baseNow)
+        #expect(await fake.calls == 0)
+
+        // Deleting one note while an older note remains advances folder mtime and triggers sync.
+        try FileManager.default.removeItem(at: doomedNote)
+        await runner.run(client: fake, trigger: .noteChange, now: baseNow.addingTimeInterval(10))
+        #expect(await fake.calls == 1)
+
+        // Moving in a note whose own mtime predates lastSync still advances folder mtime and triggers sync.
+        try FileManager.default.setAttributes([.modificationDate: oldDate], ofItemAtPath: folder.path)
+        try FileManager.default.moveItem(at: incomingNote, to: folder.appending(path: "incoming.md"))
+        await runner.run(client: fake, trigger: .noteChange, now: baseNow.addingTimeInterval(130))
+        #expect(await fake.calls == 2)
+
+        // Deleting the followed folder during the 60s cooldown (`newest == nil`) still defers a retry.
+        let cooldownRunner = ClaudeFollowRunner()
+        let cooldownProbe = FastFollowProbe(projects: [project])
+        let priorAttempt = Date().addingTimeInterval(-59.6)
+        await cooldownRunner.run(client: cooldownProbe, trigger: .rescan, now: priorAttempt)
+        #expect(await cooldownProbe.calls == 1)
+        try FileManager.default.removeItem(at: folder)
+        await cooldownRunner.run(client: cooldownProbe, trigger: .noteChange, now: Date())
+        #expect(await cooldownProbe.calls == 1)
+        for _ in 0..<40 {
+            if await cooldownProbe.calls >= 2 { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(await cooldownProbe.calls == 2)
+    }
+
+    @Test func contextCostsInvalidatesCacheWhenGitBranchChanges() async throws {
+        let (home, parent, client) = try fixture()
+        let project = try #require(try await client.setEnabled(path: parent.path, enabled: true).project)
+        #expect(try Run.command("/usr/bin/git", ["-C", parent.path, "checkout", "-b", "branch-scoped"]).status == 0)
+        let owner = MemoryConnection(locations: Locations(home: home), path: parent.path, actor: "user", project: project.id, profile: .agent)
+        #expect(owner.execute(MemoryRequest(operation: "remember", parameters: [
+            "summary": .string("Branch-only startup constraint"),
+            "kind": .string("constraint"),
+            "scope": .string("branch"),
+            "evidence": .string("Fixture verified"),
+        ])).ok)
+
+        let onBranch = try #require(try await client.contextCosts(paths: [parent.path])[parent.path])
+        #expect(onBranch.units > 0 && onBranch.tokens > 0)
+
+        // Switch branch in place without modifying memopier.sqlite or projects.json.
+        #expect(try Run.command("/usr/bin/git", ["-C", parent.path, "checkout", "-"]).status == 0)
+        let onDefault = try #require(try await client.contextCosts(paths: [parent.path])[parent.path])
+        #expect(onDefault.units < onBranch.units && onDefault.tokens < onBranch.tokens)
+
+        // Switching back restores the branch-scoped forecast immediately.
+        #expect(try Run.command("/usr/bin/git", ["-C", parent.path, "checkout", "branch-scoped"]).status == 0)
+        let backOnBranch = try #require(try await client.contextCosts(paths: [parent.path])[parent.path])
+        #expect(backOnBranch.units == onBranch.units && backOnBranch.tokens == onBranch.tokens)
+
+        // Linked worktrees use a `.git` file pointing to `gitdir:`; branch changes there invalidate too.
+        let tree = parent.deletingLastPathComponent().appending(path: "branch-worktree")
+        #expect(try Run.command("/usr/bin/git", ["-C", parent.path, "worktree", "add", "-b", "wt-scoped", tree.path]).status == 0)
+        let wtOwner = MemoryConnection(locations: Locations(home: home), path: tree.path, actor: "user", project: project.id, profile: .agent)
+        #expect(wtOwner.execute(MemoryRequest(operation: "remember", parameters: [
+            "summary": .string("Worktree-branch startup constraint"),
+            "kind": .string("constraint"),
+            "scope": .string("branch"),
+            "evidence": .string("Fixture verified"),
+        ])).ok)
+        let wtOnBranch = try #require(try await client.contextCosts(paths: [tree.path])[tree.path])
+        #expect(wtOnBranch.units > 0)
+        #expect(try Run.command("/usr/bin/git", ["-C", tree.path, "checkout", "--detach"]).status == 0)
+        let wtDetached = try #require(try await client.contextCosts(paths: [tree.path])[tree.path])
+        #expect(wtDetached.units < wtOnBranch.units)
+    }
+
+}
+
+private actor FastFollowProbe: ClaudeFollowClient {
+    let projects: [ManagedProject]
+    var calls = 0
+    init(projects: [ManagedProject]) { self.projects = projects }
+    func followingProjects() -> [ManagedProject] { projects }
+    func syncClaude(project: String) async -> MemoryJSON {
+        calls += 1
+        return .object(["counts": .object(["new": .number(1)])])
+    }
 }
 
 private actor FollowProbe: ClaudeFollowClient {

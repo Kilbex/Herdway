@@ -17,6 +17,8 @@ struct ProjectMemorySettingsView: View {
     @State private var busy = false
     @State private var loaded = false
     @State private var error: String?
+    nonisolated static let maxIncludedMembers = 8
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
@@ -34,7 +36,7 @@ struct ProjectMemorySettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Read memory from enabled projects inside this folder")
+                        Text("Read memory from up to eight projects inside this folder")
                             .font(.herdwaySectionTitle)
                         if projects.isEmpty {
                             Text("No enabled member projects in this folder.")
@@ -45,6 +47,7 @@ struct ProjectMemorySettingsView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Toggle(URL(fileURLWithPath: project.root).lastPathComponent, isOn: memberBinding(project.id))
                                     .help(project.root)
+                                    .disabled(!selectedMembers.contains(project.id) && selectedMembers.count >= Self.maxIncludedMembers)
                                 if selectedMembers.contains(project.id) {
                                     HStack(spacing: 8) {
                                         Text("Short name").font(.caption).foregroundStyle(.secondary)
@@ -62,6 +65,9 @@ struct ProjectMemorySettingsView: View {
                             Text("Short names appear in results, the remember project option and start-up text.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                        }
+                        if memberLimitExceeded {
+                            Text("Choose up to eight projects.").font(.caption).foregroundStyle(.critical)
                         }
                         if let nameError {
                             Text(nameError).font(.caption).foregroundStyle(.critical)
@@ -118,7 +124,7 @@ struct ProjectMemorySettingsView: View {
                 Button("Save") { Task { await save() } }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(busy || !loaded || ownProject == nil || nameError != nil || (following && selectedFolders.isEmpty))
+                    .disabled(busy || !loaded || ownProject == nil || memberLimitExceeded || nameError != nil || (following && selectedFolders.isEmpty))
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 14)
@@ -129,6 +135,7 @@ struct ProjectMemorySettingsView: View {
         .disabled(busy).interactiveDismissDisabled(busy)
         .task { await load() }
     }
+    private var memberLimitExceeded: Bool { selectedMembers.count > Self.maxIncludedMembers }
     private var orderedMembers: [String] { (ownProject?.includes ?? []).filter(selectedMembers.contains) + selectedMembers.subtracting(ownProject?.includes ?? []).sorted() }
     private var proposedProject: ManagedProject? {
         guard var project = ownProject else { return nil }
@@ -143,6 +150,7 @@ struct ProjectMemorySettingsView: View {
     private func memberBinding(_ id: String) -> Binding<Bool> {
         Binding(get: { selectedMembers.contains(id) }, set: { selected in
             if selected {
+                guard selectedMembers.contains(id) || selectedMembers.count < Self.maxIncludedMembers else { return }
                 selectedMembers.insert(id)
                 if let project = proposedProject, let resolved = try? ProjectIncludeNames.resolve(project, projects: projects) {
                     for member in selectedMembers where shortNames[member] == nil { shortNames[member] = resolved[member] }

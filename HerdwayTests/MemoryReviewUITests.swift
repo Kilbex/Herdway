@@ -384,4 +384,168 @@ struct MemoryReviewUITests {
         try await Task.sleep(for: .milliseconds(150))
         #expect(try await MemoryLabelsStore.shared.load().reviews.contains { $0.project == project.id && $0.decisions == 50 })
     }
+
+    @Test func reviewNavigationAndUndoStayEnabledAfterDeselection() async throws {
+        #expect(ProjectMemoryReviewView.nextSelection(refs: ["a", "b", "c"], current: nil, step: 1) == "a")
+        #expect(ProjectMemoryReviewView.nextSelection(refs: ["a", "b", "c"], current: nil, step: -1) == "c")
+        #expect(ProjectMemoryReviewView.nextSelection(refs: ["a", "b", "c"], current: "a", step: -1) == "a")
+        #expect(ProjectMemoryReviewView.nextSelection(refs: ["a", "b", "c"], current: "c", step: 1) == "c")
+        #expect(ProjectMemoryReviewView.nextSelection(refs: [], current: nil, step: 1) == nil)
+
+        let fixture = MemoryWorkflowTests()
+        let (home, parent, client) = try fixture.fixture()
+        let project = try #require(try await client.setEnabled(path: parent.path, enabled: true).project)
+        let agent = MemoryConnection(locations: Locations(home: home), path: parent.path, actor: "codex", project: project.id, profile: .agent)
+        for i in 0..<2 {
+            let saved = agent.execute(MemoryRequest(operation: "remember", parameters: [
+                "summary": .string("Reviewable rule \(i)"), "kind": .string("fact"), "evidence": .string("Verified fixture")
+            ]))
+            #expect(saved.ok)
+        }
+        let (window, view) = host(ProjectMemoryReviewView(path: parent.path, client: client), width: 1020)
+        defer { window.close(); window.contentViewController = nil }
+        try await settle { AXTree.enabled("Approve for start-up (A)", in: view) }
+        try #require(AXTree.press("Approve for start-up (A)", in: view))
+        try await settle { AXTree.words(in: view).contains("1 decision ready") && AXTree.enabled("Undo", in: view) }
+
+        let table = try #require(TableFit.tables(view).first)
+        table.deselectAll(nil)
+        try await settle { !AXTree.enabled("Approve for start-up (A)", in: view) }
+        #expect(AXTree.enabled("Next memory", in: view))
+        #expect(AXTree.enabled("Previous memory", in: view))
+        #expect(AXTree.enabled("Undo", in: view))
+        #expect(!AXTree.enabled("Keep for recall (K)", in: view))
+        #expect(!AXTree.enabled("Disable (D)", in: view))
+
+        try #require(AXTree.press("Undo", in: view))
+        try await settle { AXTree.words(in: view).contains("0 decisions ready") && AXTree.enabled("Approve for start-up (A)", in: view) }
+    }
+
+    @Test func addMemoryDuringSearchDebounceStaysOpen() async throws {
+        let fixture = MemoryWorkflowTests()
+        let (home, parent, client) = try fixture.fixture()
+        let project = try #require(try await client.setEnabled(path: parent.path, enabled: true).project)
+        let agent = MemoryConnection(locations: Locations(home: home), path: parent.path, actor: "codex", project: project.id, profile: .agent)
+        #expect(agent.execute(MemoryRequest(operation: "remember", parameters: [
+            "summary": .string("Existing project rule"), "kind": .string("fact"), "evidence": .string("Fixture")
+        ])).ok)
+
+        let (window, view) = host(ProjectMemoryBrowser(path: parent.path, client: client).padding(), width: 880)
+        defer { window.close(); window.contentViewController = nil }
+        func fields(_ root: NSView) -> [NSTextField] {
+            ((root as? NSTextField).map { [$0] } ?? []) + root.subviews.flatMap(fields)
+        }
+        try await settle {
+            view.layoutSubtreeIfNeeded()
+            return AXTree.words(in: view).contains("1 of 1 memory")
+                && fields(view).contains(where: { $0.isEditable && $0.enclosingScrollView == nil })
+        }
+
+        let search = try #require(fields(view).first { $0.isEditable && $0.enclosingScrollView == nil })
+        #expect(window.makeFirstResponder(search))
+        if search.currentEditor() == nil { search.selectText(nil) }
+        let editor = try #require((search.currentEditor() as? NSTextView) ?? (window.firstResponder as? NSTextView))
+        editor.selectAll(nil)
+        editor.insertText("unmatched-term", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        try await Task.sleep(for: .milliseconds(30))
+        try #require(AXTree.press("Add memory", in: view))
+        try await settle {
+            view.layoutSubtreeIfNeeded()
+            return AXTree.words(in: view).contains("New memory")
+        }
+        try await settle {
+            view.layoutSubtreeIfNeeded()
+            return AXTree.words(in: view).contains("No matching memories.")
+        }
+        #expect(AXTree.words(in: view).contains("New memory"))
+    }
+
+    @Test func memorySettingsEnforcesEightMemberCap() async throws {
+        let fixture = MemoryWorkflowTests()
+        let (_, repo, client) = try fixture.fixture()
+        _ = try await client.setEnabled(path: repo.path, enabled: true)
+        var names: [String] = []
+        for index in 0..<9 {
+            let name = "member-\(index)"
+            let child = repo.appending(path: name)
+            try fixture.gitRepository(child)
+            _ = try await client.setEnabled(path: child.path, enabled: true)
+            names.append(name)
+        }
+        var saved = false
+        let (window, view) = host(ProjectMemorySettingsView(path: repo.path, client: client, onSaved: { saved = true }), width: 1040)
+        defer { window.close(); window.contentViewController = nil }
+        try await settle { AXTree.enabled("Save", in: view) && AXTree.words(in: view).contains("member-8") }
+        #expect(AXTree.words(in: view).contains("Read memory from up to eight projects inside this folder"))
+
+        for name in names.prefix(8) {
+            try #require(AXTree.press(name, in: view))
+        }
+        try await settle { !AXTree.enabled("member-8", in: view) }
+        #expect(!AXTree.enabled("member-8", in: view))
+        #expect(AXTree.enabled("Save", in: view))
+
+        try #require(AXTree.press("Save", in: view))
+        try await settle { saved }
+        #expect(try await client.snapshot(path: repo.path).project?.includes?.count == 8)
+    }
+
+    @Test func activityTableFitsRowsAndClearsStaleCrossCheckOnFailure() async throws {
+        let fixture = MemoryWorkflowTests()
+        let (_, repo, client) = try fixture.fixture()
+        let project = try #require(try await client.setEnabled(path: repo.path, enabled: true).project)
+        var record = fixture.record("activity-fit", path: repo.path)
+        record.startedAt = Date()
+        record.hostSurface = .codexTerminal
+        record.memoryCalls = [MemoryCall(id: "r1", tool: "recall", at: Date(), outcome: "strong")]
+
+        let model = InventoryFixture.model()
+        let controller = NSHostingController(rootView: AnyView(
+            ScrollView {
+                ProjectMemoryActivityView(records: [record], path: repo.path, client: client, revision: 0)
+                    .padding()
+            }
+            .environmentObject(model)
+        ))
+        let window = NSWindow(contentRect: NSRect(x: -8000, y: -8000, width: 760, height: 780),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        window.orderFront(nil)
+        window.setContentSize(NSSize(width: 760, height: 780))
+        defer { window.close(); window.contentViewController = nil }
+
+        let view = controller.view
+        try await settle {
+            view.layoutSubtreeIfNeeded()
+            return TableFit.tables(view).first(where: { $0.numberOfRows == 2 }) != nil
+        }
+        let table = try #require(TableFit.tables(view).first(where: { $0.numberOfRows == 2 }))
+        let scroll = try #require(table.enclosingScrollView)
+        try await settle {
+            view.layoutSubtreeIfNeeded()
+            let lastRow = table.rect(ofRow: table.numberOfRows - 1)
+            return lastRow.maxY <= scroll.contentView.bounds.height + 1
+        }
+        #expect(table.rect(ofRow: table.numberOfRows - 1).maxY <= scroll.contentView.bounds.height + 1)
+
+        // Expand optional recall feedback and verify cross-check text appears on the successful load.
+        let feedback = try #require(AXTree.controls(in: view).first {
+            $0.role == "AXDisclosureTriangle" && $0.words.contains("Optional recall feedback")
+        }?.words.first)
+        try #require(AXTree.press(feedback, in: view))
+        try await settle { AXTree.words(in: view).contains { $0.contains("Engine counted") } }
+
+        // Remove the project store so the next crossCheck fails; stale cross-check text must be cleared.
+        try FileManager.default.removeItem(atPath: project.store)
+        controller.rootView = AnyView(
+            ScrollView {
+                ProjectMemoryActivityView(records: [record], path: repo.path, client: client, revision: 1)
+                    .padding()
+            }
+            .environmentObject(model)
+        )
+        try await settle { !AXTree.words(in: view).contains { $0.contains("Engine counted") } }
+        #expect(!AXTree.words(in: view).contains { $0.contains("Engine counted") })
+    }
 }

@@ -66,13 +66,44 @@ extension ProjectMemoryClient {
             MemoryFileStamp(manager.directory.appending(path: "work-notes.json")),
             MemoryFileStamp(manager.directory.appending(path: "worknotes.json")),
         ]
+        func gitHeadStamp(for directory: String) -> MemoryFileStamp? {
+            var dir = URL(fileURLWithPath: directory).standardizedFileURL
+            for _ in 0..<64 {
+                guard access.canRead(dir.path) else { return nil }
+                let dotGit = dir.appending(path: ".git")
+                var info = stat()
+                if stat(dotGit.path, &info) == 0 {
+                    if (info.st_mode & S_IFMT) == S_IFDIR {
+                        return MemoryFileStamp(dotGit.appending(path: "HEAD"))
+                    }
+                    if (info.st_mode & S_IFMT) == S_IFREG, info.st_size > 0, info.st_size <= 4_096,
+                       let data = try? Data(contentsOf: dotGit),
+                       let first = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).first,
+                       first.hasPrefix("gitdir:") {
+                        let raw = first.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !raw.isEmpty else { return nil }
+                        let gitDir = raw.hasPrefix("/")
+                            ? URL(fileURLWithPath: raw).standardizedFileURL
+                            : dir.appending(path: raw).standardizedFileURL
+                        guard access.canRead(gitDir.path) else { return nil }
+                        return MemoryFileStamp(gitDir.appending(path: "HEAD"))
+                    }
+                    return nil
+                }
+                let parent = dir.deletingLastPathComponent()
+                if parent.path == dir.path { return nil }
+                dir = parent
+            }
+            return nil
+        }
         func projectForecastStamp(id: String, scopePath: String) -> [MemoryFileStamp?] {
-            var stamps: [MemoryFileStamp?] = workNoteStamp + [MemoryFileStamp(scopePath)]
+            var stamps: [MemoryFileStamp?] = workNoteStamp + [MemoryFileStamp(scopePath), gitHeadStamp(for: scopePath)]
             var seen: Set<String> = []
             let relatedIDs = [id] + (projectsByID[id]?.includes ?? []).sorted()
             for relatedID in relatedIDs where seen.insert(relatedID).inserted {
                 guard let project = projectsByID[relatedID] else { continue }
                 stamps.append(MemoryFileStamp(project.root))
+                stamps.append(gitHeadStamp(for: project.root))
                 stamps.append(MemoryFileStamp(project.store + "/memopier.sqlite"))
                 stamps.append(MemoryFileStamp(project.store + "/memopier.sqlite-wal"))
             }

@@ -67,19 +67,26 @@ struct ProjectMemoryReviewView: View {
                 if let result {
                     Text(result).font(.callout).foregroundStyle(.positive).textSelection(.enabled)
                 }
+                let hasItems = !(snapshot?.items.isEmpty ?? true)
                 HStack(spacing: 6) {
                     Button("Previous memory", systemImage: "chevron.up") { move(-1) }
                         .keyboardShortcut(.upArrow, modifiers: []).labelStyle(.iconOnly)
+                        .disabled(!hasItems)
                     Button("Next memory", systemImage: "chevron.down") { move(1) }
                         .keyboardShortcut(.downArrow, modifiers: []).labelStyle(.iconOnly)
+                        .disabled(!hasItems)
                     Button("Approve for start-up (A)") { choose("approve_startup") }
                         .keyboardShortcut("a", modifiers: [])
+                        .disabled(selectedItem == nil)
                     Button("Keep for recall (K)") { choose("keep_recall_only") }
                         .keyboardShortcut("k", modifiers: [])
+                        .disabled(selectedItem == nil)
                     Button("Disable (D)") { choose("disable") }
                         .keyboardShortcut("d", modifiers: [])
+                        .disabled(selectedItem == nil)
                     Button("Details (Space)") { showingDetails.toggle() }
                         .keyboardShortcut(.space, modifiers: [])
+                        .disabled(selectedItem == nil)
                     Button("Undo") { undo() }
                         .keyboardShortcut("z", modifiers: .command)
                         .disabled(history.isEmpty)
@@ -87,7 +94,7 @@ struct ProjectMemoryReviewView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(busy || selectedItem == nil)
+                .disabled(busy)
                 .herdwayWell(radius: Metrics.tileRadius, padding: 8)
             }
             .padding(20)
@@ -259,8 +266,14 @@ struct ProjectMemoryReviewView: View {
     }
     private func move(_ step: Int) {
         guard let items = snapshot?.items, !items.isEmpty else { return }
-        let index = items.firstIndex { $0.ref == selected } ?? 0
-        selected = items[min(items.count - 1, max(0, index + step))].ref
+        selected = Self.nextSelection(refs: items.map(\.ref), current: selected, step: step)
+    }
+    nonisolated static func nextSelection(refs: [String], current: String?, step: Int) -> String? {
+        guard !refs.isEmpty else { return nil }
+        guard let index = refs.firstIndex(where: { $0 == current }) else {
+            return step < 0 ? refs.last : refs.first
+        }
+        return refs[min(refs.count - 1, max(0, index + step))]
     }
     private func actionLabel(_ action: String) -> String {
         action == "approve_startup" ? "Approve for start-up" : action == "disable" ? "Disable" : "Keep for recall only"

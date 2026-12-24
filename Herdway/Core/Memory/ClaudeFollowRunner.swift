@@ -17,6 +17,7 @@ actor ClaudeFollowRunner {
     private var pending: (client: any ClaudeFollowClient, trigger: Trigger, now: Date)?
     private var deferred: Task<Void, Never>?
     private var results: [String: Result] = [:]
+    deinit { deferred?.cancel() }
     func result(project: String) -> Result? { results[project] }
     static func isDue(now: Date, lastAttempt: Date?, lastSync: Double?, newest: Double?, trigger: Trigger) -> Bool {
         if let lastAttempt, now.timeIntervalSince(lastAttempt) < 60 { return false }
@@ -27,6 +28,12 @@ actor ClaudeFollowRunner {
         var newest: TimeInterval?
         for folder in folders {
             let url = URL(fileURLWithPath: folder)
+            // Directory mtime advances on unlink, rename, or moving an older `.md` file in,
+            // which file mtimes alone miss while another older note remains.
+            if let dirValues = try? url.resourceValues(forKeys: [.contentModificationDateKey]),
+               let dirTime = dirValues.contentModificationDate?.timeIntervalSince1970 {
+                newest = max(newest ?? dirTime, dirTime)
+            }
             guard let files = try? FileManager.default.contentsOfDirectory(
                 at: url, includingPropertiesForKeys: [.contentModificationDateKey]
             ) else { continue }
@@ -54,7 +61,8 @@ actor ClaudeFollowRunner {
             guard !Task.isCancelled, project.enabled else { continue }
             let newest = Self.newestNote(in: project.claudeFollow?.folders ?? [])
             guard Self.isDue(now: now, lastAttempt: lastAttempt[project.id], lastSync: project.claudeFollow?.lastSync, newest: newest, trigger: trigger) else {
-                if let attempt = lastAttempt[project.id], let newest, newest > (project.claudeFollow?.lastSync ?? 0) {
+                let hasPendingChange = newest.map { $0 > (project.claudeFollow?.lastSync ?? 0) } ?? (trigger == .noteChange)
+                if let attempt = lastAttempt[project.id], now.timeIntervalSince(attempt) < 60, hasPendingChange {
                     let delay = max(0.1, 60 - now.timeIntervalSince(attempt))
                     shortestDelay = shortestDelay.map { min($0, delay) } ?? delay
                 }
