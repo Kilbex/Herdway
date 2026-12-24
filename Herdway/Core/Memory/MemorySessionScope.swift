@@ -18,7 +18,7 @@ struct MemoryFolderAccess: Equatable, Sendable {
     func canRead(_ path: String) -> Bool {
         let path = CapabilityResolver.path(path)
         return !ProtectedFolder.allCases.contains { folder in
-            !granted.contains(folder) && CapabilityResolver.contains(home + "/" + folder.displayName, path: path)
+            !granted.contains(folder) && CapabilityResolver.contains(home + "/" + folder.directoryName, path: path)
         }
     }
 }

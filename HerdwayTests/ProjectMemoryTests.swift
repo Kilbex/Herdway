@@ -585,4 +585,21 @@ extension ProjectMemoryTests {
         #expect(!AXTree.words(in: v3).contains { $0.contains("Antigravity App:") })
         w3.close(); w3.contentViewController = nil
     }
+
+    @Test func memoryFolderAccessBlocksProtectedFoldersUnderNonEnglishLocales() {
+        for lang in HerdwayLanguage.allCases {
+            HerdwayLocalization.withLanguage(lang) {
+                let denied = MemoryFolderAccess(home: "/Users/fixture", states: [:])
+                #expect(!denied.canRead("/Users/fixture/Desktop/repo"), "Desktop bypassed in \(lang.rawValue)")
+                #expect(!denied.canRead("/Users/fixture/Documents/repo"), "Documents bypassed in \(lang.rawValue)")
+                #expect(!denied.canRead("/Users/fixture/Downloads/repo"), "Downloads bypassed in \(lang.rawValue)")
+                #expect(denied.canRead("/Users/fixture/Projects/repo"), "Unprotected folder blocked in \(lang.rawValue)")
+
+                let desktopOnly = MemoryFolderAccess(home: "/Users/fixture", states: [.desktop: .granted(seconds: 0.1)])
+                #expect(desktopOnly.canRead("/Users/fixture/Desktop/repo"))
+                #expect(!desktopOnly.canRead("/Users/fixture/Documents/repo"))
+                #expect(!desktopOnly.canRead("/Users/fixture/Downloads/repo"))
+            }
+        }
+    }
 }

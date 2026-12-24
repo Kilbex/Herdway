@@ -682,4 +682,23 @@ struct GitStateTests {
         #expect(GitPass.reason(ShellResult(status: 128, stdout: Data(), stderr: Data("fatal: not a git repository (or any of the parent directories): .git\nhint".utf8), timedOut: false, duration: 0))
                 == .failed("not a git repository (or any of the parent directories): .git"))
     }
+
+    /// Account-home protected folder guards must match the real filesystem directory names (`Desktop`, `Documents`,
+    /// `Downloads`) regardless of Herdway's active UI language.
+    @Test func guardedAccountFoldersUseUnlocalizedDirectoryNamesAcrossLanguages() {
+        let account = "/Users/ana"
+        let personaHome = "\(account)/Library/Caches/Personas/demo"
+        for language in HerdwayLanguage.allCases {
+            HerdwayLocalization.withLanguage(language) {
+                #expect(ProtectedFolder.desktop.directoryName == "Desktop")
+                #expect(ProtectedFolder.documents.directoryName == "Documents")
+                #expect(ProtectedFolder.downloads.directoryName == "Downloads")
+                for own in ["\(account)/Desktop/project/a.swift", "\(account)/Documents/a.md", "\(account)/Downloads/a.zip"] {
+                    #expect(GitLocator.isGuarded(own, insideProject: true, home: personaHome, account: account), "\(language.rawValue): \(own)")
+                    #expect(!GitLocator.isGuarded(own, insideProject: true, home: account, account: account), "\(language.rawValue): \(own)")
+                }
+                #expect(!GitLocator.isGuarded("\(personaHome)/Desktop/a", insideProject: true, home: personaHome, account: account))
+            }
+        }
+    }
 }

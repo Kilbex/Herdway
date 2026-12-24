@@ -495,7 +495,7 @@ enum GitLocator {
     /// asked for them and nothing granted.
     static func isGuarded(_ path: String, insideProject: Bool, home: String = FS.home.path, account: String = GitLocator.accountHome) -> Bool {
         func under(_ root: String) -> Bool { path == root || path.hasPrefix(root + "/") }
-        if account != home, ProtectedFolder.allCases.contains(where: { under(account + "/" + $0.displayName) }) { return true }
+        if account != home, ProtectedFolder.allCases.contains(where: { under(account + "/" + $0.directoryName) }) { return true }
         guard !insideProject else { return false }
         if under("/Volumes") || under("/Network") { return true }
         for base in Set([home, account]) {

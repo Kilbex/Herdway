@@ -27,8 +27,10 @@ enum ProtectedFolder: String, CaseIterable, Codable, Sendable, Identifiable {
     case desktop, documents, downloads
 
     var id: String { rawValue }
-    var displayName: String { HerdwayL10n.string(rawValue.capitalized) }
-    var url: URL { FS.home.appending(path: rawValue.capitalized) }
+    /// Non-localized filesystem folder name under a home directory (`Desktop`, `Documents`, `Downloads`).
+    var directoryName: String { rawValue.capitalized }
+    var displayName: String { HerdwayL10n.string(directoryName) }
+    var url: URL { FS.home.appending(path: directoryName) }
 
     /// System Settings ▸ Privacy & Security ▸ Files & Folders. macOS keeps a refusal as firmly as a grant and does
     /// not show the dialog again, and once every build carries one identity that refusal outlives rebuilds too,
