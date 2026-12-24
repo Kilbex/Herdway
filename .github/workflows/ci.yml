@@ -68,6 +68,7 @@ jobs:
           python3 -B tools/test_memory_release.py
           python3 -B tools/distribution_check.py
           python3 -B tools/test_package_github_release.py
+          python3 -B tools/test_sync_l10n.py
           python3 -B tools/test_install.py
           python3 -B tools/test_promote_release.py
           python3 -B tools/test_clean_test_defaults.py

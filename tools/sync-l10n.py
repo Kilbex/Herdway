@@ -15,7 +15,7 @@ import sys
 
 LANGUAGES = ("en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "fr", "de")
 SPECIFIER_RE = re.compile(
-    r"(?<!\d)%(?:(\d+)\$)?[-+#0']*(?:\*|\d+)?(?:\.(?:\*|\d+))?(?:hh|h|ll|l|q|L|z|t|j)?([@dDuUxXoOfeEgGcCsSp%])"
+    r"%%|(?<!\d)%(?:(\d+)\$)?[-+#0']*(?:(\*(?:(\d+)\$)?)|\d+)?(?:\.(?:(\*(?:(\d+)\$)?)|\d+))?(hh|h|ll|l|q|L|z|t|j)?([@dDiuUxXoOfFeEgGaAcCsSp])"
 )
 CATALOGS = (
     "Herdway/Resources/Localizable.xcstrings",
@@ -26,10 +26,14 @@ CATALOGS = (
 def extract_specifiers(text: str) -> list[tuple[str | None, str]]:
     specs: list[tuple[str | None, str]] = []
     for match in SPECIFIER_RE.finditer(text):
-        pos, conv = match.groups()
-        if conv == "%":
+        if match.group(0) == "%%":
             continue
-        specs.append((pos, conv))
+        pos, width_star, width_pos, prec_star, prec_pos, length, conv = match.groups()
+        if width_star is not None:
+            specs.append((width_pos, "*"))
+        if prec_star is not None:
+            specs.append((prec_pos, "*"))
+        specs.append((pos, f"{length or ''}{conv}"))
     return specs
 
 

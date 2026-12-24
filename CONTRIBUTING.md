@@ -27,6 +27,8 @@ To run the Python tooling regression suites:
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 -B tools/test_memory_release.py
 PYTHONDONTWRITEBYTECODE=1 python3 -B tools/distribution_check.py
+PYTHONDONTWRITEBYTECODE=1 python3 -B tools/test_package_github_release.py
+PYTHONDONTWRITEBYTECODE=1 python3 -B tools/test_sync_l10n.py
 PYTHONDONTWRITEBYTECODE=1 python3 -B tools/test_install.py
 PYTHONDONTWRITEBYTECODE=1 python3 -B tools/test_promote_release.py
 PYTHONDONTWRITEBYTECODE=1 python3 -B tools/test_clean_test_defaults.py
