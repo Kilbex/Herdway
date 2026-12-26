@@ -95,6 +95,12 @@ struct ClaudeConfig: @unchecked Sendable {
     /// 0.6 s at 100 and a minute at 1,000.
     let projectEntries: [String: [String: Any]]
 
+    /// Entries in Claude's state are independent. A null or malformed row must not discard the
+    /// rest of the project's servers, or every project and usage counter in its respective map.
+    static func stateEntries(_ value: Any?) -> [String: [String: Any]] {
+        (value as? [String: Any])?.compactMapValues { $0 as? [String: Any] } ?? [:]
+    }
+
     /// The user settings path without reading anything, for call sites that only need somewhere to write.
     static var defaultUserSettingsPath: String { AgentKind.claude.homeDirectory.appending(path: "settings.json").path }
 
@@ -140,7 +146,7 @@ struct ClaudeConfig: @unchecked Sendable {
         localSettingsPath = home.appending(path: "settings.local.json").path
         localSettings = ConfigurationScan.json(at: URL(fileURLWithPath: localSettingsPath), strict: true) ?? [:]
         state = JSONC.object(at: stateFile) ?? [:]
-        projectEntries = (state["projects"] as? [String: [String: Any]]) ?? [:]
+        projectEntries = Self.stateEntries(state["projects"])
         managedAgentsMdOptions = Self.agentsMdOptions(in: ConfigurationScan.json(at: URL(fileURLWithPath: "/Library/Application Support/ClaudeCode/managed-settings.json"), strict: true) ?? [:])
     }
 
@@ -187,7 +193,7 @@ struct ClaudeConfig: @unchecked Sendable {
         self.localSettingsPath = home.appending(path: "settings.local.json").path
         self.localSettings = localSettings
         self.state = state
-        self.projectEntries = (state["projects"] as? [String: [String: Any]]) ?? [:]
+        self.projectEntries = Self.stateEntries(state["projects"])
         self.managedAgentsMdOptions = [:]
     }
 
@@ -219,7 +225,7 @@ struct ClaudeConfig: @unchecked Sendable {
     }
 
     var userMcpServers: [String: [String: Any]] {
-        (state["mcpServers"] as? [String: [String: Any]]) ?? [:]
+        Self.stateEntries(state["mcpServers"])
     }
 
     /// The project's entry in `~/.claude.json`, under whichever spelling Claude Code wrote it.
@@ -410,8 +416,8 @@ struct ClaudeConfig: @unchecked Sendable {
             return scalar.int("value").map(String.init)
         }
     }
-    var skillUsage: [String: [String: Any]] { (state["skillUsage"] as? [String: [String: Any]]) ?? [:] }
-    var pluginUsage: [String: [String: Any]] { (state["pluginUsage"] as? [String: [String: Any]]) ?? [:] }
+    var skillUsage: [String: [String: Any]] { Self.stateEntries(state["skillUsage"]) }
+    var pluginUsage: [String: [String: Any]] { Self.stateEntries(state["pluginUsage"]) }
     var agentLastUsed: [String: Any] { (state["agentLastUsed"] as? [String: Any]) ?? [:] }
 
     /// The longest folder name Claude Code writes before it shortens one.

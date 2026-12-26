@@ -480,6 +480,28 @@ private typealias Said = SaidFixtures
         #expect(try Said.search(Said.write(twice), agent: .codex, for: "flock").total == 3)
     }
 
+    @Test func aGoalAfterAnOrdinaryTurnIsSearchableAndIsTheHandoffPrompt() throws {
+        let goal = """
+        <codex_internal_context source="user_goal">
+        User set the goal: "Check the file lock.\\nVerify the deadline."
+        User set goal status: "active".
+        </codex_internal_context>
+        """
+        let change = """
+        <codex_internal_context source="user_goal">
+        User set goal status: "paused".
+        </codex_internal_context>
+        """
+        let url = Said.write(rollout + [Said.codexItem(role: "user", goal, minute: 6),
+                                       Said.codexItem(role: "user", change, minute: 7)])
+        let result = try Said.search(url, agent: .codex, for: "Verify the deadline")
+        #expect(result.passages.map(\.speaker) == [.you])
+        #expect(result.passages.first?.at == Said.date(6))
+        #expect(try Said.search(url, agent: .codex, for: "goal status").total == 0)
+        let last = LastWordsReader.read(Said.record("t1", agent: .codex, path: url.path))
+        #expect(last.prompt?.text == "Check the file lock.\nVerify the deadline.")
+    }
+
     @Test func toolCallsAndOutputComeFromOneFamilyWithTheSwitchOn() throws {
         let url = Said.write(rollout)
         let result = try Said.search(url, agent: .codex, for: "flock", tools: true)

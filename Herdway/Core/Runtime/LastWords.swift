@@ -73,7 +73,7 @@ enum LastWordsReader {
                 segments = TranscriptSearch.claudeSegments(line, includeTools: false).filter { $0.speaker != .you || step == .prompt }
             default:
                 segments = TranscriptSearch.codexSegments(line, includeTools: false)
-                    .filter { $0.speaker != .you || $0.family == .events || itemsArePrompts }
+                    .filter { $0.speaker != .you || $0.family != .items || itemsArePrompts }
             }
             if out.reply == nil {
                 let said = segments.filter { $0.speaker == .agent }

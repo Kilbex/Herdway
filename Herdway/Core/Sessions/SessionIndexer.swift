@@ -3336,8 +3336,9 @@ enum CodexSessions {
                 metaTimestamp = ClaudeTranscripts.date(p.string("timestamp") ?? "")
             }
             var callNames: [String: String] = [:]
-            var mcpCompletions: [String: (tool: String, failed: Bool)] = [:]
-            var mcpOutputFailures = Set<String>()
+            var mcpCompletions: [String: (tool: String, failed: Bool?)] = [:]
+            // A text-only failure hint, keyed by call ID. The value says whether it mentions a timeout.
+            var mcpOutputFailures: [String: Bool] = [:]
             var lastTokenCount: [String: Any]? = nil
             /// Every cumulative counter in file order, kept only when the whole rollout is read. See `restarts`.
             var counters: [CounterReading] = []
@@ -3547,9 +3548,12 @@ enum CodexSessions {
                         retainedIdentifierBytes += server.utf8.count + tool.utf8.count
                         guard retainedIdentifierBytes <= 16 << 20 else { detailFailure = .recordLimit; return false }
                     }
-                    let failed = field("status") == "failed" || completedItem?.dict("result")?.bool("isError") == true
-                        || itemData.flatMap { JSONL.rawValue($0, topLevelKey: "result") }
-                            .flatMap { JSONL.rawValue($0, topLevelKey: "isError") } == Data("true".utf8)
+                    let status = field("status")
+                    let isError = completedItem?.dict("result")?.bool("isError")
+                        ?? itemData.flatMap { JSONL.rawValue($0, topLevelKey: "result") }
+                            .flatMap { JSONL.rawValue($0, topLevelKey: "isError") }
+                            .flatMap { Bool(String(decoding: $0, as: UTF8.self)) }
+                    let failed: Bool? = status == "failed" || isError == true ? true : (status == "completed" ? false : isError)
                     mcpCompletions[id] = ("mcp__\(server)__\(tool)", failed)
                     return true
                 }
@@ -3665,10 +3669,8 @@ enum CodexSessions {
                         if !out.isEmpty {
                             let head = out.prefix(160).lowercased()
                             let timedOut = head.contains("timed out") || head.contains("timeout")
-                            if name.hasPrefix("mcp__"), timedOut || head.hasPrefix("error") || head.contains("\"error\"") || head.contains("mcp error") {
-                                if let callID, !mcpOutputFailures.insert(callID).inserted { return true }
-                                toolErrors[name, default: 0] += 1
-                                if timedOut { toolTimeouts[name, default: 0] += 1 }
+                            if let callID, name.hasPrefix("mcp__"), timedOut || head.hasPrefix("error") || head.contains("\"error\"") || head.contains("mcp error") {
+                                mcpOutputFailures[callID] = timedOut || mcpOutputFailures[callID] == true
                             }
                         }
                     } else if type == "message" {
@@ -3764,7 +3766,14 @@ enum CodexSessions {
             for (id, completion) in mcpCompletions {
                 let tool = callNames[id] ?? completion.tool
                 if callNames[id] == nil { toolCalls[tool, default: 0] += 1 }
-                if completion.failed, !mcpOutputFailures.contains(id) { toolErrors[tool, default: 0] += 1 }
+                if completion.failed == true { toolErrors[tool, default: 0] += 1 }
+            }
+            // A successful call can return documentation about errors or timeout settings. Only use
+            // the text as failure evidence when the client didn't record an outcome.
+            for (id, timedOut) in mcpOutputFailures {
+                guard let tool = callNames[id], mcpCompletions[id]?.failed != false else { continue }
+                if mcpCompletions[id]?.failed == nil { toolErrors[tool, default: 0] += 1 }
+                if timedOut { toolTimeouts[tool, default: 0] += 1 }
             }
             var ownCounter = false
             if let tc = lastTokenCount, let p = tc["payload"] as? [String: Any], let info = p["info"] as? [String: Any] {

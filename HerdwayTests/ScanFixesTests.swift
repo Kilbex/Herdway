@@ -33,6 +33,61 @@ private func scanProject(_ path: URL, installed: Set<AgentKind>, claude: ClaudeC
 
 @Suite(.sandboxedWrites)
 struct ScanFixesTests {
+    @Test func codexRemoteChecksUseOnlyTheEffectiveHeaderVariables() throws {
+        let home = TestSandbox.tempDirectory("scan-codex-headers")
+        let config = codexConfig(home: home, """
+        [mcp_servers.docs]
+        url = "https://example.invalid/mcp"
+        env_http_headers = { "X-Org" = "ORG", "X-Mode" = "MODE", "Authorization" = "AUTH" }
+        bearer_token_env_var = "TOKEN"
+        http_headers = { "x-mode" = "test", "authorization" = "fixed" }
+        """)
+        let fields = MCPFields(toml: try #require(config.mcpServers["docs"]))
+        #expect(fields.headers == ["X-Org": "${ORG}", "x-mode": "test", "authorization": "fixed"])
+        let server = MCPScanner.record(name: "docs", fields: fields, agent: .codex, scope: .project,
+            projectPath: home.path, pluginId: nil, sourceFile: config.configPath, enabled: true, enabledReason: nil)
+        #expect(MCPCheckPolicy.remoteVariables(server) == ["ORG"])
+    }
+
+    @Test func malformedClaudeStateEntriesDoNotHideTheirValidNeighbors() throws {
+        let home = TestSandbox.tempDirectory("scan-mixed-state")
+        let state = json(#"""
+        {
+          "projects": {
+            "/work/app": {"hasTrustDialogAccepted": true, "mcpServers": {"local":{"command":"/bin/echo"}, "bad":null}},
+            "/work/broken": null
+          },
+          "mcpServers": {"user":{"command":"/bin/echo"}, "other":false},
+          "skillUsage": {"review":{"usageCount":3}, "other":null},
+          "pluginUsage": {"tools@mkt":{"usageCount":2}, "other":"invalid"}
+        }
+        """#)
+        let config = claudeConfig(home: home, state: state)
+        #expect(Set(config.projectEntries.keys) == ["/work/app"])
+        let entry = config.projectEntry("/work/app") ?? [:]
+        #expect(entry.bool("hasTrustDialogAccepted") == true)
+        let servers = MCPScanner.claudeProjectServers(project: "/work/app", entry: entry, stateFile: config.stateFile.path,
+                                                     settings: [], mcpJson: nil)
+        #expect(servers.map(\.name) == ["local"])
+        #expect(Set(config.userMcpServers.keys) == ["user"])
+        try FileManager.default.createDirectory(at: config.home, withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: state).write(to: config.stateFile)
+        let policy = CapabilityPolicyScanner.read(agent: .claude, file: config.stateFile.path)
+        #expect(policy.issue?.contains("mcpServers") == true)
+        var inv = Inventory()
+        inv.capabilityPolicies = [policy]
+        inv.mcpServers = servers + MCPScanner.fromJSONMap(config.userMcpServers, agent: .claude, scope: .user,
+            projectPath: nil, pluginId: nil, sourceFile: config.stateFile.path)
+        inv.mcpServers += MCPScanner.fromJSONMap(["other": ["command": "/bin/echo"]], agent: .claude,
+            scope: .project, projectPath: "/work/app", pluginId: nil, sourceFile: config.stateFile.path)
+        #expect(inv.mcp(context: .user).first?.state.isAvailable == true)
+        let project = inv.mcp(context: .project("/work/app"))
+        #expect(Set(project.filter(\.state.isAvailable).map(\.server.name)) == ["user", "local"])
+        #expect(project.first { $0.server.name == "other" }?.state.availability == .unknown)
+        #expect(config.skillUsage["review"]?.int("usageCount") == 3)
+        #expect(config.pluginUsage["tools@mkt"]?.int("usageCount") == 2)
+    }
+
     // 1. `claude mcp add` run from `~` writes local scope into `projects["<home>"]`, and a session there reads
     // `~/.mcp.json`. The home-as-project branch returned before either was read.
     @Test func theHomeProjectKeepsItsClaudeServers() throws {
@@ -96,6 +151,10 @@ struct ScanFixesTests {
 
         #expect(inv.subagents.map(\.name) == ["helper"])
         #expect(inv.commands.map(\.name) == ["go"])
+        var usage = UsageSignals()
+        usage.commandUsage[UsageSignals.agentKey(agent: .claude, name: "go")] = (2, nil)
+        usage.commandUsage[UsageSignals.agentKey(agent: .claude, name: "plug:go")] = (7, nil)
+        #expect(UsageAggregator.apply(usage: usage, to: inv).commands.first?.usageCount == 7)
         #expect(Set(inv.hooks.map(\.event)) == ["PreToolUse", "Stop"])
         #expect(Set(inv.mcpServers.map(\.name)) == ["one", "two"])
         let record = try #require(inv.plugins.first { $0.identifier == "plug@mkt" })

@@ -1,4 +1,5 @@
 import Foundation
+import enum MCPTareKit.MCPDiscovery
 
 // MARK: - Sub-agents
 
@@ -795,7 +796,10 @@ struct MCPFields {
         args = t["args"]?.stringArray ?? []
         env = (t["env"]?.table ?? [:]).mapValues { $0.displayString }
         url = t["url"]?.string
-        headers = (t["http_headers"]?.table ?? [:]).mapValues { $0.displayString }
+        headers = MCPDiscovery.codexHeaders(
+            httpHeaders: (t["http_headers"]?.table ?? [:]).compactMapValues(\.string),
+            envHTTPHeaders: (t["env_http_headers"]?.table ?? [:]).compactMapValues(\.string),
+            bearerTokenEnvVar: t["bearer_token_env_var"]?.string)
         enabled = t["enabled"]?.bool
         cwd = t["cwd"]?.string
         startupTimeout = t["startup_timeout_sec"]?.double ?? t["startup_timeout_ms"]?.double.map { $0 / 1000 }
@@ -804,8 +808,6 @@ struct MCPFields {
         allow = allowed ?? []
         allowConfigured = allowed != nil
         deny = t["disabled_tools"]?.stringArray ?? []
-        // The configured variable contains the token, not the HTTP authentication scheme.
-        if let b = t["bearer_token_env_var"]?.string { headers["Authorization"] = "Bearer ${\(b)}" }
     }
 }
 
@@ -1012,10 +1014,9 @@ extension MCPScanner {
         let defined = settingsEnvironment(environmentSettings)
         let values = settingsEnvironmentValues(environmentSettings)
         var out: [MCPServerRecord] = []
-        if let local = entry["mcpServers"] as? [String: [String: Any]] {
-            out += fromJSONMap(local, agent: .claude, scope: .project, projectPath: project, pluginId: nil, sourceFile: stateFile,
-                               definedVariables: defined, agentEnvironment: values, disabledReason: switches.localServerDisabled)
-        }
+        let local = ClaudeConfig.stateEntries(entry["mcpServers"])
+        out += fromJSONMap(local, agent: .claude, scope: .project, projectPath: project, pluginId: nil, sourceFile: stateFile,
+                           definedVariables: defined, agentEnvironment: values, disabledReason: switches.localServerDisabled)
         if let mcpJson {
             let approved = switches.approvedMcpjsonServers(among: mcpJson.servers.keys)
             out += fromJSONMap(mcpJson.servers, agent: .claude, scope: .project, projectPath: project, pluginId: nil, sourceFile: mcpJson.path,

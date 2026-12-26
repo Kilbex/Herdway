@@ -367,6 +367,47 @@ struct CapabilityStateTests {
         #expect(CapabilityResolver.mcp(in: inv, agent: .cursor, project: "/work/app").first?.id == cursor.id)
     }
 
+    @Test func claudeProjectDisableAppliesToInheritedServersOnlyInThatFolder() throws {
+        let file = TestSandbox.tempDirectory("claude-mcp-disabled").appending(path: ".claude.json")
+        try #"{"projects":{"/private/tmp/app":{"disabledMcpServers":["my_server","local","plugin:tools:remote"]}}}"#
+            .write(to: file, atomically: true, encoding: .utf8)
+        var inv = Inventory()
+        let project = "/tmp/app"
+        inv.capabilityPolicies = [
+            CapabilityPolicyScanner.read(agent: .claude, file: file.path),
+            .init(agent: .claude, projectPath: project, sourceFile: project + "/.claude/settings.json")
+        ]
+        var user = server(.claude, file: file.path)
+        user.name = "my.server"
+        inv.mcpServers = [user]
+        let disabled = try #require(inv.mcp(context: .project(project)).first)
+        #expect(disabled.state.availability == .disabled)
+        #expect(!disabled.server.enabled && disabled.server.enabledReason == ClaudeProjectMCPSwitches.disabledReason)
+        #expect(CapabilityResolver.benchCandidates(in: inv).isEmpty)
+        #expect(inv.mcp(context: .user).first?.state.isAvailable == true)
+        #expect(inv.mcp(context: .all).first?.state.isAvailable == true)
+        #expect(inv.mcp(context: .project(project + "/child")).first?.state.isAvailable == true)
+        inv.capabilityPolicies?.append(.init(agent: .claude, projectPath: "/tmp/b", sourceFile: "/tmp/b/.claude/settings.json"))
+        #expect(CapabilityResolver.benchCandidates(in: inv).map(\.id) == [user.id])
+
+        var inherited = server(.claude, project: "/tmp", file: "/tmp/.mcp.json")
+        inherited.name = "local"
+        inv.mcpServers = [inherited]
+        #expect(inv.mcp(context: .project(project)).first?.state.availability == .disabled)
+        #expect(inv.mcp(context: .project("/tmp/b")).first?.state.isAvailable == true)
+
+        let id = "tools@fixture"
+        inv.plugins = [PluginRecord(agent: .claude, identifier: id, name: "tools", enabled: true, sizeBytes: 1,
+            skillCount: 0, agentCount: 0, commandCount: 0, hookCount: 0, mcpServerCount: 2, usageCount: 0, isCached: true, issues: [])]
+        inv.capabilityPolicies?.append(.init(agent: .claude, sourceFile: "/fixture/settings.json", pluginSwitches: [id: true]))
+        inv.mcpServers = ["remote", "my.server"].map { name in
+            var plugin = server(.claude)
+            plugin.scope = .plugin; plugin.pluginId = id; plugin.name = name
+            return plugin
+        }
+        #expect(inv.mcp(context: .project(project)).filter { $0.state.isAvailable }.map(\.server.name) == ["my.server"])
+    }
+
     @Test func codexAndOpenCodeMergePartialMapsAndPreserveExplicitEmptyLists() {
         for agent in [AgentKind.codex, .opencode] {
             var inv = Inventory()

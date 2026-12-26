@@ -116,10 +116,11 @@ enum CapabilityPolicyScanner {
             let config = CodexConfig(home: url.deletingLastPathComponent(), configPath: file, text: String(decoding: bytes, as: UTF8.self))
             return codex(config, project: project, trusted: trusted)
         }
-        return jsonPolicy(bytes, for: layer, strict: strict, mcpFile: mcpFile)
+        return jsonPolicy(bytes, for: layer, strict: strict, mcpFile: mcpFile, claudeState: userState)
     }
 
-    private static func jsonPolicy(_ data: Data, for source: CapabilityPolicy, strict: Bool = false, mcpFile: Bool = false) -> CapabilityPolicy {
+    private static func jsonPolicy(_ data: Data, for source: CapabilityPolicy, strict: Bool = false, mcpFile: Bool = false,
+                                   claudeState: Bool = false) -> CapabilityPolicy {
         var layer = source
         let agent = layer.agent
         layer.contentHash = FS.sha256(data)
@@ -142,6 +143,14 @@ enum CapabilityPolicyScanner {
             layer.issue = "Duplicate configuration keys; the winning value cannot be verified."; return layer
         }
         if agent == .claude, !mcpFile {
+            if claudeState, let projects = dict.dict("projects") {
+                var disabled: [String: Set<String>] = [:]
+                for (path, entry) in projects where path.hasPrefix("/") {
+                    guard let names = (entry as? [String: Any])?.stringArray("disabledMcpServers"), !names.isEmpty else { continue }
+                    disabled[CapabilityResolver.path(path), default: []].formUnion(names.map(ClaudeProjectMCPSwitches.normalize))
+                }
+                if !disabled.isEmpty { layer.claudeDisabledMCPByProject = disabled }
+            }
             layer.pluginSwitches = ClaudeConfig.pluginSwitches(dict["enabledPlugins"])
             if let value = dict["skillOverrides"], !(value is [String: String]) {
                 layer.issue = "Unsupported skillOverrides format: expected a map of skill names to modes."
@@ -157,6 +166,11 @@ enum CapabilityPolicyScanner {
         let mcpIssue: String?
         if let value = dict[mapKey], !(value is [String: [String: Any]]) {
             mcpIssue = "Unsupported \(mapKey) format: expected named server objects."
+            if claudeState, let entries = value as? [String: Any] {
+                layer.claudeMCPNamesWithIssues = Set(entries.compactMap { name, entry in
+                    entry is [String: Any] ? nil : ClaudeProjectMCPSwitches.normalize(name)
+                })
+            }
         } else if mcpFile, agent == .copilot, dict["servers"] != nil {
             mcpIssue = "VS Code's servers format is not a Copilot CLI server map."
         } else { mcpIssue = nil }

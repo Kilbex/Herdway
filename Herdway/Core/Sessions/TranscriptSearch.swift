@@ -626,10 +626,10 @@ extension TranscriptSearch {
         /// record is most of what a scan for a common word would otherwise spend, and all but twenty are dropped.
         var stamp: String? = nil
         var at: Date? = nil
-        /// Codex only: which of its two families of records this came from. See `codexSegments`.
+        /// Codex goals have no event twin. They remain prompts even when other turns have events.
         var family: Family = .items
 
-        enum Family: Sendable { case items, events }
+        enum Family: Sendable { case items, events, goal }
     }
 
     private static func needle(_ s: String) -> [UInt8] { Array(s.utf8) }
@@ -1069,7 +1069,12 @@ extension TranscriptSearch {
                 return texts(payload["content"]).map { Segment(speaker: .agent, text: $0, stamp: at, family: .items) }
             case "user":
                 return texts(payload["content"]).compactMap { part in
-                    codexUserWords(part).nonEmpty.map { Segment(speaker: .you, text: $0, stamp: at, family: .items) }
+                    if let goal = CodexSessions.userGoal(part) {
+                        return goal.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty.map {
+                            Segment(speaker: .you, text: $0, stamp: at, family: .goal)
+                        }
+                    }
+                    return codexUserWords(part).nonEmpty.map { Segment(speaker: .you, text: $0, stamp: at, family: .items) }
                 }
             default:
                 return []
@@ -1381,6 +1386,7 @@ extension TranscriptSearch {
                     hasher.combine(segment.speaker); hasher.combine(segment.text)
                     let key = hasher.finalize()
                     switch segment.family {
+                    case .goal: break
                     case .items:
                         itemTwins[key, default: 0] += 1
                         if itemTwins[key, default: 0] <= eventTwins[key, default: 0] { continue }

@@ -124,8 +124,10 @@ enum UsageAggregator {
         }
         inv.commands = inv.commands.map { c in
             var c = c
-            if let e = u.commandUsage[UsageSignals.agentKey(agent: c.agent, name: c.name)]
-                ?? u.commandUsage[UsageSignals.agentKey(agent: c.agent, name: c.name.replacingOccurrences(of: ":", with: "/"))] { c.usageCount = e.count }
+            // Claude records a plugin command as /plugin:command. A bare name belongs to a separate command.
+            let name = c.agent == .claude ? ClaudeSkillListing.listingName(c) : c.name
+            if let e = u.commandUsage[UsageSignals.agentKey(agent: c.agent, name: name)]
+                ?? u.commandUsage[UsageSignals.agentKey(agent: c.agent, name: name.replacingOccurrences(of: ":", with: "/"))] { c.usageCount = e.count }
             return c
         }
         inv.mcpServers = inv.mcpServers.map { m in

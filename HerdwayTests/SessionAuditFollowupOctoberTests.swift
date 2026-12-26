@@ -48,6 +48,25 @@ struct CodexCompletionAuditTests {
         }
     }
 
+    @Test func explicitMCPSuccessOverridesErrorWordsInTheReturnedData() throws {
+        let call = #"{"type":"response_item","payload":{"type":"function_call","call_id":"c","namespace":"mcp__fixture","name":"read","arguments":"{}"}}"#
+        let output = #"{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"Timeout settings for the client"}}"#
+        let success = #"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"McpToolCall","id":"c","server":"fixture","tool":"read","status":"completed","result":{"isError":false}}}}"#
+        let failure = success.replacingOccurrences(of: "false", with: "true")
+        for bounded in [false, true] {
+            for lines in [[call, success, output], [call, output, success]] {
+                let record = try read(lines, bounded: bounded)
+                #expect(record.toolErrors.isEmpty && record.toolTimeouts.isEmpty)
+                #expect(record.toolResultChars == ["mcp__fixture__read": "Timeout settings for the client".count])
+            }
+            for lines in [[call, output], [call, failure, output], [call, output, failure]] {
+                let record = try read(lines, bounded: bounded)
+                #expect(record.toolErrors == ["mcp__fixture__read": 1])
+                #expect(record.toolTimeouts == ["mcp__fixture__read": 1])
+            }
+        }
+    }
+
     @Test func outcomeReadersAcceptWhitespaceAndReorderedFields() throws {
         for reordered in [false, true] {
             let lines = try [edit, command].map { text -> String in

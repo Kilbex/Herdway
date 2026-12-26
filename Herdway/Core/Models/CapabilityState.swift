@@ -102,6 +102,11 @@ struct CapabilityPolicy: Codable, Hashable, Sendable {
     var affectsMCP: Bool = true
     var affectsPlugins: Bool = true
     var pluginSwitches: [String: Bool] = [:]
+    /// Claude records /mcp disable in its user state, keyed by the exact working directory.
+    var claudeDisabledMCPByProject: [String: Set<String>]? = nil
+    /// A malformed entry in Claude's server map only makes that name uncertain.
+    /// A malformed file or map leaves this nil and affects the whole layer.
+    var claudeMCPNamesWithIssues: Set<String>? = nil
 
     struct Rule: Codable, Hashable, Sendable {
         var key: String
@@ -411,7 +416,16 @@ enum CapabilityResolver {
         let scope = ProjectScope(project, in: inventory)
         let records = inventory.scopedMCPServers(agent, scope: scope)
         let policies = inventory.scopedPolicies(agent, scope: scope)
-        var output = records.map { server -> ResolvedMCP in
+        let disabled = scope.project.flatMap { path in
+            policies.lazy.compactMap { $0.claudeDisabledMCPByProject?[path] }.first
+        }
+        var output = records.map { declaration -> ResolvedMCP in
+            // A server inherited from user configuration or an ancestor can be disabled here alone.
+            var server = declaration
+            if agent == .claude, server.enabled, let disabled, disabled.contains(server.claudeSwitchName) {
+                server.enabled = false
+                server.enabledReason = ClaudeProjectMCPSwitches.disabledReason
+            }
             var state = server.configurationState
             if let id = server.pluginId {
                 if let plugin = inventory.plugins.first(where: { $0.agent == agent && $0.identifier == id && $0.projectPath == server.projectPath }) {
@@ -425,6 +439,7 @@ enum CapabilityResolver {
             // other server still starts; its own servers did not parse here either, and the Doctor names the file. Stamped
             // on all of them, one `//` comment there read every user, local and plugin server as unknown and uncounted.
             if let issue = policies.first(where: { $0.affectsMCP && $0.trusted && $0.issue != nil
+                && ($0.claudeMCPNamesWithIssues?.contains(server.claudeSwitchName) ?? true)
                 && !(agent == .claude && $0.sourceFile.hasSuffix("/.mcp.json") && $0.sourceFile != server.sourceFile) }) {
                 state = CapabilityState(availability: .unknown, reason: issue.issue!, sourceFile: issue.sourceFile, control: .source)
             }
@@ -731,6 +746,13 @@ extension PluginRecord {
 }
 
 extension MCPServerRecord {
+    fileprivate var claudeSwitchName: String {
+        if scope == .plugin, let plugin = pluginId?.split(separator: "@").first {
+            return "plugin:\(plugin):\(name)"
+        }
+        return ClaudeProjectMCPSwitches.normalize(name)
+    }
+
     var configurationState: CapabilityState {
         if let unknownStateReason { return CapabilityState(availability: .unknown, reason: unknownStateReason, sourceFile: sourceFile, control: .plugin) }
         if awaitsProjectApproval || enabledReason == MCPScanner.untrustedProjectReason || enabledReason == MCPScanner.copilotApprovalReason {
